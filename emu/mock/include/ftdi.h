@@ -10,7 +10,7 @@ void ftdi_read(void);
 void ftdi_write(u8* data, u32 bytes);
 
 void ftdi_change(uhc_device_t* dev, u8 plug);
-void ftdi_setup(void);
+u8 ftdi_setup(void);
 
 u8* ftdi_rx_buf(void);
 volatile u8 ftdi_rx_bytes(void);

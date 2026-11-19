@@ -4,6 +4,8 @@
 #include <stdio.h>
 #include <string.h>
 
+#include <valgrind/callgrind.h>
+
 #include "emu.h"
 
 #include "events.h"
@@ -16,6 +18,7 @@ bool emu_gpio[EMU_GPIO_PINS];
 uint16_t emu_adc[4];
 uint16_t emu_dac[4];
 uint32_t emu_event_drops;
+int emu_ii_follower_addr = -1;
 
 ////////////////////////////////////////////////////////////////////////////////
 // output log
@@ -85,15 +88,24 @@ void init_spi(void) {}
 void init_adc(void) {}
 void init_tc(void) {}
 void init_usb_host(void) {}
-void init_i2c_leader(void) {}
-void init_i2c_follower(uint8_t addr) {}
+void init_i2c_leader(void) {
+    emu_ii_follower_addr = -1;
+    emu_bus_follower_addr_changed();
+}
+void init_i2c_follower(uint8_t addr) {
+    // the TWI address register is 7 bits, so e.g. 0xA0 answers at 0x20
+    emu_ii_follower_addr = addr & 0x7f;
+    emu_bus_follower_addr_changed();
+}
+void init_i2c_slave(uint8_t addr) {
+    init_i2c_follower(addr);
+}
+void init_i2c_master(void) {
+    init_i2c_leader();
+}
 void register_interrupts(void) {}
 void init_oled(void) {}
 void screen_startup(void) {}
-
-u8 get_revision(void) {
-    return 0;
-}
 
 ////////////////////////////////////////////////////////////////////////////////
 // gpio
@@ -106,8 +118,13 @@ static void set_pin(uint32_t pin, bool v) {
     if (pin >= EMU_GPIO_PINS) return;
     bool changed = emu_gpio[pin] != v;
     emu_gpio[pin] = v;
-    if (changed && pin >= EMU_PIN_TR_OUT && pin < EMU_PIN_TR_OUT + 4)
-        emu_log(LOG_TR, pin - EMU_PIN_TR_OUT, v, NULL, 0);
+    if (!changed) return;
+    for (int i = 0; i < emu_tr_out_count; i++)
+        if (emu_tr_out_pins[i] == pin) emu_log(LOG_TR, i, v, NULL, 0);
+}
+
+void gpio_tgl_gpio_pin(uint32_t pin) {
+    set_pin(pin, pin < EMU_GPIO_PINS && !emu_gpio[pin]);
 }
 
 void gpio_set_gpio_pin(uint32_t pin) {
@@ -238,8 +255,9 @@ void* flashc_memcpy(void* dst, const void* src, size_t nbytes, bool erase) {
 }
 
 ////////////////////////////////////////////////////////////////////////////////
-// i2c leader. Followers are modelled as a table of canned responses keyed by
-// address and the first byte of the last message sent to that address.
+// i2c leader. Followers are other emulators in the same rack (see bus.c), or
+// else a table of canned responses keyed by address and the first byte of the
+// last message sent to that address.
 
 #define II_RESPONSES 256
 
@@ -271,11 +289,16 @@ void emu_ii_set_response(uint8_t addr, uint8_t cmd, const uint8_t* data, uint8_t
 int i2c_leader_tx(uint8_t addr, uint8_t* data, uint8_t l) {
     if (l >= 1) ii_last_cmd[addr] = data[0];
     emu_log(LOG_II_TX, addr, 0, data, l);
+    emu_bus_tx(addr, data, l);
     return 0;
 }
 
 int i2c_leader_rx(uint8_t addr, uint8_t* data, uint8_t l) {
     memset(data, 0, l);
+    if (emu_bus_rx(addr, data, l)) {
+        emu_log(LOG_II_RX, addr, 0, data, l);
+        return 0;
+    }
     for (int i = 0; i < ii_response_count; i++) {
         ii_response_t* r = &ii_responses[i];
         if (r->addr == addr && r->cmd == ii_last_cmd[addr]) {
@@ -287,35 +310,52 @@ int i2c_leader_rx(uint8_t addr, uint8_t* data, uint8_t l) {
     return 0;
 }
 
-void twi_follower_rx(uint8_t u8_value) {}
-uint8_t twi_follower_tx(void) {
-    return 0;
-}
-void twi_follower_stop(void) {}
-void ii_tx_queue(uint8_t u8_value) {}
+// follower side, mirroring libavr32's i2c.c: a write calls process_ii, which
+// may queue reply bytes for the leader's next read with ii_tx_queue
+
 volatile process_ii_t process_ii;
 
-////////////////////////////////////////////////////////////////////////////////
-// usb: serial devices (grid), midi and disk mode are not emulated
+static uint8_t follower_tx_buf[8];
+static uint8_t follower_tx_read, follower_tx_write;
 
-void ftdi_write(uint8_t* data, uint32_t bytes) {}
-void ftdi_read(void) {}
-void ftdi_setup(void) {}
-u8* ftdi_rx_buf(void) {
-    return 0;
+void ii_tx_queue(uint8_t data) {
+    follower_tx_buf[follower_tx_write] = data;
+    follower_tx_write = (follower_tx_write + 1) & 7;
 }
-volatile u8 ftdi_rx_bytes(void) {
-    return 0;
+
+uint8_t twi_follower_tx(void) {
+    if (follower_tx_write == follower_tx_read) return 27;
+    uint8_t d = follower_tx_buf[follower_tx_read];
+    follower_tx_read = (follower_tx_read + 1) & 7;
+    return d;
 }
-volatile u8 ftdi_rx_busy(void) {
-    return 0;
+
+void twi_follower_rx(uint8_t u8_value) {}
+void twi_follower_stop(void) {}
+
+bool emu_ii_follower_write(uint8_t addr, const uint8_t* data, uint8_t len) {
+    if (emu_ii_follower_addr < 0 || addr != emu_ii_follower_addr || !process_ii) return false;
+    // copy, as process_ii may modify the buffer
+    uint8_t buf[64];
+    if (len > sizeof(buf)) len = sizeof(buf);
+    memcpy(buf, data, len);
+    // runs in interrupt context on hardware
+    CALLGRIND_TOGGLE_COLLECT;
+    process_ii(buf, len);
+    CALLGRIND_TOGGLE_COLLECT;
+    // let the main loop handle events process_ii posted
+    emu_run_firmware();
+    return true;
 }
-volatile u8 ftdi_tx_busy(void) {
-    return 0;
+
+bool emu_ii_follower_read(uint8_t addr, uint8_t* data, uint8_t len) {
+    if (emu_ii_follower_addr < 0 || addr != emu_ii_follower_addr) return false;
+    for (uint8_t i = 0; i < len; i++) data[i] = twi_follower_tx();
+    return true;
 }
-u8 ftdi_connected(void) {
-    return 0;
-}
+
+////////////////////////////////////////////////////////////////////////////////
+// usb: midi and disk mode are not emulated (grid and arc: monome_dev.c)
 
 void cdc_write(uint8_t* data, uint32_t bytes) {}
 void cdc_read(void) {}
@@ -340,8 +380,3 @@ void midi_read(void) {}
 bool midi_write(const u8* data, u32 bytes) {
     return true;
 }
-
-void tele_usb_disk(void) {}
-void handler_usb_PollADC(int32_t data) {}
-void handler_usb_Front(int32_t data) {}
-void handler_usb_ScreenRefresh(int32_t data) {}

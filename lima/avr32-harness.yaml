@@ -1,6 +1,6 @@
-# Lima VM for the teletype test harness.
-# Created by `tt-harness vm up`, which adds a writable mount of the repo root
-# (at the same path as on the host, so git worktrees resolve).
+# Lima VM for the monome avr32 test harness.
+# Created by the harness client, which adds writable mounts of the repo roots
+# it is used with (at the same paths as on the host, so git worktrees resolve).
 minimumLimaVersion: 2.0.0
 base: template:_images/ubuntu-24.04
 
@@ -42,5 +42,5 @@ probes:
     hint: provisioning failed; see /var/log/cloud-init-output.log in the guest
 
 portForwards:
-  - guestSocket: "/tmp/tt-harness/ttd.sock"
+  - guestSocket: "/tmp/avr32-harness/ttd.sock"
     hostSocket: "{{.Dir}}/sock/ttd.sock"
