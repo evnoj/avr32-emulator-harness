@@ -1,0 +1,28 @@
+{
+  "name": "@teletype-ev/harness",
+  "version": "0.1.0",
+  "description": "Emulator-based end-to-end test harness for teletype firmware",
+  "license": "GPL-2.0",
+  "type": "module",
+  "engines": {
+    "node": ">=24"
+  },
+  "bin": {
+    "tt-harness": "bin/tt-harness.js"
+  },
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    }
+  },
+  "scripts": {
+    "build": "tsc",
+    "typecheck": "tsc --noEmit -p tsconfig.check.json",
+    "test": "node --test --test-concurrency=4 'tests/*.test.ts'"
+  },
+  "devDependencies": {
+    "@types/node": "^24.0.0",
+    "typescript": "^5.9.0"
+  }
+}
