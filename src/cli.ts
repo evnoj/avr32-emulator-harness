@@ -1,59 +1,71 @@
-// tt-harness: command line interface to the teletype emulator harness.
+// avr32-harness: command line interface to the monome module emulator harness.
 
 import { spawn } from "node:child_process";
-import { readFileSync, writeFileSync } from "node:fs";
+import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { basename, join, resolve } from "node:path";
-import { pathToFileURL } from "node:url";
 import { parseArgs } from "node:util";
+import { pathToFileURL } from "node:url";
+import { AnsibleSession } from "./ansible.ts";
 import { Harness } from "./harness.ts";
 import { formatPerf, runPerf, type PerfScenario } from "./perf.ts";
+import { GUEST_LOG, type ModuleName } from "./protocol.ts";
 import type { Session } from "./session.ts";
-import { GUEST_LOG } from "./protocol.ts";
-import { connectDaemon, gitRoot, hostSocket, stopDaemon, vmDestroy, vmDown, vmShell, vmStatus, vmUp } from "./vm.ts";
+import { TeletypeSession } from "./teletype.ts";
+import { connectDaemon, gitRoot, HARNESS_DIR, hostSocket, stopDaemon, vmDestroy, vmDown, vmShell, vmStatus, vmUp } from "./vm.ts";
 
-const USAGE = `usage: tt-harness <command> [options]
+const USAGE = `usage: avr32-harness <command> [options]
+
+Emulated monome modules (teletype, ansible) for testing firmware without hardware.
+The module is detected from the worktree.
 
 VM and daemon:
   vm up | down | status | destroy     manage the lima VM
-  vm restart-daemon                   restart ttd (after changing harness/src)
+  vm restart-daemon                   restart ttd (after changing the harness's src/)
   vm logs                             show the ttd log
   build [--clean]                     build the emulator for the worktree
 
-Sessions (an emulated teletype; persists between commands):
-  start [--scene FILE] [--slot N=FILE]... [--select N] [--nvram PATH] [--no-build] [--no-boot]
-                                      start a session; prints its id
+Sessions (an emulated module; persists between commands):
+  start [--link ID] [--nvram PATH] [--no-build] [--no-boot] [--profile]
+        teletype: [--scene FILE] [--slot N=FILE]... [--select N]
+        ansible:  [--preset FILE]
+                                      start a session; prints its id. --link joins
+                                      another session's rack (shared i2c and clock)
   sessions                            list sessions
   stop [ID] | stop --all              close sessions
 
-Input (act on the latest session, or -s ID):
-  type TEXT...                        type text ("\\n" = enter)
-  run LINE...                         type each line + enter (live mode command)
-  key CHORD...                        press chords: enter, esc, ctrl-s, alt-shift-p, shift-f1, capslock-x
+Any module (act on the latest session for the worktree, or -s ID):
   advance MS                          advance virtual time
-  trigger N [--ms MS]                 pulse trigger input N (1-8)
-  tr-in N 0|1                         set trigger input N
-  in VOLTS                            set the IN jack (0-10)
-  param POS                           set the PARAM knob (0-1)
-  button press|release|tap            front panel button
-  ii-response ADDR CMD HEX            canned i2c follower reply
-
-Output:
-  screen [--png FILE] [--ascii] [--scale N]   screen text (and optionally image)
-  state                               time, mode, CV volts, TR states
-  vars                                scene variables and patterns
+  state                               time, CV volts, TR, module state
   log [--since SEQ] [--type cv,tr,ii_tx,ii_rx]  output change log
-  scene-dump [live|SLOT]              scene in text format
-  wait-text PATTERN [--timeout MS]    advance until a screen line matches (regex)
+  trigger N [--ms MS] | tr-in N 0|1   trigger inputs
+  button NAME press|release|tap [--ms MS]   teletype: front; ansible: key1 key2 front
+  grid connect [16x8|16x16|8x8] [--mono] | grid disconnect
+  grid press X Y [--ms MS] | grid down X Y | grid up X Y
+  grid show [--png FILE]              LED levels
+  arc connect [4|2] | arc turn N DELTA | arc show
+  ii-response ADDR CMD HEX            canned reply from an i2c follower not in the rack
+  ii-write ADDR HEX | ii-read ADDR LEN   act as an i2c leader talking to the module
   raw CMD...                          raw emulator protocol commands
 
+teletype:
+  type TEXT... | run LINE... | key CHORD...   keyboard (see README: Keys)
+  screen [--png FILE] [--ascii] [--scale N]   | wait-text PATTERN [--timeout MS]
+  in VOLTS | param POS                IN jack (0-10), PARAM knob (0-1)
+  vars | scene-dump [live|SLOT]
+
+ansible:
+  preset-dump [--out FILE]            all app state as preset JSON
+  patch in1 on|off                    cable in IN1 (external clock)
+
 Testing:
-  test [FILES...]                     run node:test e2e tests (default: harness/tests)
+  test [FILES...]                     run node:test e2e tests (default: tests/e2e/ in
+                                      the worktree)
   perf SCENARIO [--baseline REF|PATH] [--top N]
-                                      profile a scenario module (see harness/perf/) under
-                                      callgrind; compare with a git ref or worktree
+                                      profile a scenario module under callgrind;
+                                      compare with a git ref or worktree
 
 Options:
-  -s, --session ID     session to act on (default: most recently started)
+  -s, --session ID     session to act on
   -w, --worktree PATH  firmware worktree (default: git root of cwd)
   --json               machine readable output
 `;
@@ -69,14 +81,19 @@ const { values: opts, positionals } = parseArgs({
     scene: { type: "string" },
     slot: { type: "string", multiple: true },
     select: { type: "string" },
+    preset: { type: "string" },
     nvram: { type: "string" },
+    link: { type: "string" },
     "no-build": { type: "boolean" },
     "no-boot": { type: "boolean" },
+    profile: { type: "boolean" },
     clean: { type: "boolean" },
     all: { type: "boolean" },
     ms: { type: "string" },
     png: { type: "string" },
+    out: { type: "string" },
     ascii: { type: "boolean" },
+    mono: { type: "boolean" },
     scale: { type: "string" },
     since: { type: "string" },
     type: { type: "string" },
@@ -87,7 +104,7 @@ const { values: opts, positionals } = parseArgs({
 });
 
 const json = Boolean(opts.json);
-const log = (msg: string) => process.stderr.write(`tt-harness: ${msg}\n`);
+const log = (msg: string) => process.stderr.write(`avr32-harness: ${msg}\n`);
 
 function print(human: string, data: unknown) {
   console.log(json ? JSON.stringify(data, (_k, v) => (v instanceof Uint8Array ? Buffer.from(v).toString("hex") : v)) : human);
@@ -97,16 +114,17 @@ function fail(msg: string): never {
   throw new Error(msg);
 }
 
-function int(arg: string | undefined, what: string, min = 0, max = Number.MAX_SAFE_INTEGER): number {
+function int(arg: unknown, what: string, min = 0, max = Number.MAX_SAFE_INTEGER): number {
   const n = Number(arg);
-  if (arg === undefined || arg === "" || !Number.isInteger(n) || n < min || n > max)
+  if (typeof arg !== "string" || arg === "" || !Number.isInteger(n) || n < min || n > max)
     fail(`expected ${what} (integer ${min}-${max}), got ${JSON.stringify(arg)}`);
   return n;
 }
 
-function float(arg: string | undefined, what: string): number {
+function float(arg: unknown, what: string): number {
   const n = Number(arg);
-  if (arg === undefined || arg === "" || !Number.isFinite(n)) fail(`expected ${what} (number), got ${JSON.stringify(arg)}`);
+  if (typeof arg !== "string" || arg === "" || !Number.isFinite(n))
+    fail(`expected ${what} (number), got ${JSON.stringify(arg)}`);
   return n;
 }
 
@@ -115,12 +133,12 @@ async function harness(): Promise<Harness> {
 }
 
 async function session(h: Harness): Promise<Session> {
-  const id = (opts.session as string | undefined) ?? process.env.TT_SESSION;
+  const id = (opts.session as string | undefined) ?? process.env.AVR32_SESSION;
   if (id) return h.attach(id);
   const all = await h.sessions();
   const mine = all.filter((s) => s.worktree === h.worktree);
   const latest = (mine.length ? mine : all).sort((a, b) => a.createdAt.localeCompare(b.createdAt)).at(-1);
-  if (!latest) fail("no sessions; start one with `tt-harness start`");
+  if (!latest) fail("no sessions; start one with `avr32-harness start`");
   return h.attach(latest.id);
 }
 
@@ -136,6 +154,13 @@ async function withSession<T>(fn: (s: Session) => Promise<T>): Promise<T> {
   }
 }
 
+function only<T extends Session>(s: Session, cls: new (...a: any[]) => T, module: ModuleName): T {
+  if (!(s instanceof cls)) fail(`session ${s.id} is ${s.module}; this command is for ${module}`);
+  return s as T;
+}
+const tt = (s: Session) => only(s, TeletypeSession, "teletype");
+const ans = (s: Session) => only(s, AnsibleSession, "ansible");
+
 async function main(): Promise<number> {
   const [cmd, ...args] = positionals;
   if (!cmd || opts.help) {
@@ -147,15 +172,13 @@ async function main(): Promise<number> {
     case "vm": {
       const sub = args[0] ?? "status";
       if (sub === "up") {
-        const rpc = await connectDaemon(log);
-        rpc.close();
+        const w = await gitRoot(resolve((opts.worktree as string | undefined) ?? process.cwd())).catch(() => undefined);
+        (await connectDaemon(log, w ? [w] : [])).close();
         const st = await vmStatus();
         print(`${st.name}: ${st.status}`, st);
-      } else if (sub === "down") {
-        await vmDown();
-      } else if (sub === "destroy") {
-        await vmDestroy();
-      } else if (sub === "status") {
+      } else if (sub === "down") await vmDown();
+      else if (sub === "destroy") await vmDestroy();
+      else if (sub === "status") {
         const st = await vmStatus();
         print(`${st.name}: ${st.status}${st.mounts.length ? ` (mounts: ${st.mounts.join(", ")})` : ""}`, st);
       } else if (sub === "restart-daemon") {
@@ -163,9 +186,8 @@ async function main(): Promise<number> {
         await stopDaemon(st);
         (await connectDaemon(log)).close();
         print("ttd restarted", { ok: true, socket: hostSocket(st) });
-      } else if (sub === "logs") {
-        process.stdout.write(await vmShell(`tail -n 200 ${GUEST_LOG}`));
-      } else fail(`unknown vm command: ${sub}`);
+      } else if (sub === "logs") process.stdout.write(await vmShell(`tail -n 200 ${GUEST_LOG}`));
+      else fail(`unknown vm command: ${sub}`);
       return 0;
     }
 
@@ -190,11 +212,14 @@ async function main(): Promise<number> {
           scenes[Number(m[1])] = readFileSync(m[2], "utf8");
         }
         const s = await h.session({
-          scenes,
-          sceneSelect: opts.select !== undefined ? Number(opts.select) : undefined,
+          scenes: Object.keys(scenes).length ? scenes : undefined,
+          sceneSelect: opts.select !== undefined ? int(opts.select, "--select") : undefined,
+          preset: opts.preset ? readFileSync(opts.preset as string, "utf8") : undefined,
           nvram: opts.nvram as string | undefined,
+          link: opts.link as string | undefined,
           build: opts["no-build"] ? false : true,
           boot: !opts["no-boot"],
+          profile: Boolean(opts.profile),
         });
         print(s.id, s.info);
       } finally {
@@ -207,7 +232,9 @@ async function main(): Promise<number> {
       const h = await harness();
       try {
         const list = await h.sessions();
-        print(list.map((s) => `${s.id}\t${s.worktree}\tstarted ${s.createdAt}`).join("\n") || "no sessions", list);
+        const fmt = (s: (typeof list)[number]) =>
+          `${s.id}\t${s.module}\t${s.rack ? `rack ${s.rack}\t` : ""}${s.worktree}\tstarted ${s.createdAt}`;
+        print(list.map(fmt).join("\n") || "no sessions", list);
       } finally {
         h.close();
       }
@@ -225,22 +252,40 @@ async function main(): Promise<number> {
       return 0;
     }
 
-    case "type":
-      await withSession((s) => s.type(unescape(args.join(" "))));
+    case "advance":
+      await withSession((s) => s.advance(int(args[0], "MS")));
       return 0;
 
-    case "run":
+    case "state":
       await withSession(async (s) => {
-        for (const line of args) await s.command(line);
+        const st = await s.state();
+        const v = (n: number) => n.toFixed(3);
+        const { ok: _ok, module: _m, t: _t, cv: _cv, tr: _tr, log_seq: _l, ...rest } = st.raw;
+        print(
+          `${st.module} t=${st.t}ms\n` +
+            `cv: ${st.cv.map((c, i) => `${i + 1}=${v(c)}V`).join(" ")}\n` +
+            `tr: ${st.tr.map((t, i) => `${i + 1}=${t ? 1 : 0}`).join(" ")}\n` +
+            Object.entries(rest)
+              .map(([k, val]) => `${k}: ${typeof val === "object" ? JSON.stringify(val) : val}`)
+              .join("\n") +
+            `\nlog_seq: ${st.logSeq}`,
+          st,
+        );
       });
       return 0;
 
-    case "key":
-      await withSession((s) => s.key(...args));
-      return 0;
-
-    case "advance":
-      await withSession((s) => s.advance(int(args[0], "MS")));
+    case "log":
+      await withSession(async (s) => {
+        const types = opts.type ? ((opts.type as string).split(",") as any) : undefined;
+        const entries = await s.log(opts.since === undefined ? 0 : int(opts.since, "--since"), types);
+        const fmt = (e: (typeof entries)[number]) =>
+          e.type === "cv"
+            ? `${e.seq}\t${e.t}ms\tCV ${e.ch} = ${e.volts.toFixed(3)}V (${e.raw})`
+            : e.type === "tr"
+              ? `${e.seq}\t${e.t}ms\tTR ${e.ch} ${e.high ? "high" : "low"}`
+              : `${e.seq}\t${e.t}ms\t${e.type} addr=0x${e.addr.toString(16)} ${Buffer.from(e.data).toString("hex")}`;
+        print(entries.map(fmt).join("\n"), entries);
+      });
       return 0;
 
     case "trigger":
@@ -251,21 +296,45 @@ async function main(): Promise<number> {
       await withSession((s) => s.trIn(int(args[0], "input", 1, 8), int(args[1], "level", 0, 1) === 1));
       return 0;
 
-    case "in":
-      await withSession((s) => s.setIn(float(args[0], "VOLTS")));
-      return 0;
-
-    case "param":
-      await withSession((s) => s.setParam(float(args[0], "POS")));
-      return 0;
-
     case "button":
       await withSession(async (s) => {
-        const a = args[0] ?? "tap";
-        if (a === "press") await s.button(true);
-        else if (a === "release") await s.button(false);
-        else if (a === "tap") await s.pressButton();
-        else fail(`unknown button action: ${a}`);
+        const name = args[0] ?? fail("button NAME press|release|tap");
+        const action = args[1] ?? "tap";
+        if (action === "press") await s.button(name, true);
+        else if (action === "release") await s.button(name, false);
+        else if (action === "tap") await s.pressButton(name, int((opts.ms as string) ?? "100", "--ms"));
+        else fail(`unknown button action: ${action}`);
+      });
+      return 0;
+
+    case "grid":
+      await withSession(async (s) => {
+        const sub = args[0] ?? "show";
+        if (sub === "connect") {
+          const [cols, rows] = (args[1] ?? "16x8").split("x").map(Number);
+          await s.grid.connect({ cols, rows, varibright: !opts.mono });
+        } else if (sub === "disconnect") await s.grid.disconnect();
+        else if (sub === "press")
+          await s.grid.press(int(args[1], "X"), int(args[2], "Y"), { holdMs: int((opts.ms as string) ?? "50", "--ms") });
+        else if (sub === "down" || sub === "up") await s.grid.key(int(args[1], "X"), int(args[2], "Y"), sub === "down");
+        else if (sub === "show") {
+          const leds = await s.grid.leds();
+          if (opts.png) writeFileSync(opts.png as string, leds.png(int((opts.scale as string) ?? "16", "--scale")));
+          print(leds.ascii(), { cols: leds.cols, rows: leds.rows, levels: leds.levels });
+        } else fail(`unknown grid command: ${sub}`);
+      });
+      return 0;
+
+    case "arc":
+      await withSession(async (s) => {
+        const sub = args[0] ?? "show";
+        if (sub === "connect") await s.arc.connect({ encoders: args[1] ? int(args[1], "encoders", 2, 4) : 4 });
+        else if (sub === "disconnect") await s.arc.disconnect();
+        else if (sub === "turn") await s.arc.turn(int(args[1], "N", 0, 3), int(args[2], "DELTA", -10000, 10000));
+        else if (sub === "show") {
+          const rings = await s.arc.leds();
+          print(rings.map((r, i) => `${i}: ${r.map((v) => (v ? v.toString(16) : ".")).join("")}`).join("\n"), rings);
+        } else fail(`unknown arc command: ${sub}`);
       });
       return 0;
 
@@ -275,33 +344,70 @@ async function main(): Promise<number> {
       );
       return 0;
 
+    case "ii-write":
+      await withSession(async (s) => {
+        const handled = await s.iiWrite(int(args[0], "ADDR", 0, 127), Buffer.from(args[1] ?? "", "hex"));
+        print(handled ? "handled" : "no follower at that address", { handled });
+      });
+      return 0;
+
+    case "ii-read":
+      await withSession(async (s) => {
+        const data = await s.iiRead(int(args[0], "ADDR", 0, 127), int(args[1], "LEN", 1, 64));
+        print(Buffer.from(data).toString("hex"), { data });
+      });
+      return 0;
+
+    case "raw":
+      await withSession(async (s) => {
+        const results = await s.execRaw(...args);
+        console.log(results.map((r) => JSON.stringify(r)).join("\n"));
+      });
+      return 0;
+
+    case "type":
+      await withSession((s) => tt(s).type(unescape(args.join(" "))));
+      return 0;
+
+    case "run":
+      await withSession(async (s) => {
+        for (const line of args) await tt(s).command(line);
+      });
+      return 0;
+
+    case "key":
+      await withSession((s) => tt(s).key(...args));
+      return 0;
+
+    case "in":
+      await withSession((s) => tt(s).setIn(float(args[0], "VOLTS")));
+      return 0;
+
+    case "param":
+      await withSession((s) => tt(s).setParam(float(args[0], "POS")));
+      return 0;
+
     case "screen":
       await withSession(async (s) => {
-        const sc = await s.screen();
-        if (opts.png) writeFileSync(opts.png as string, sc.png(Number(opts.scale ?? 4)));
+        const sc = await tt(s).screen();
+        if (opts.png) writeFileSync(opts.png as string, sc.png(int((opts.scale as string) ?? "4", "--scale")));
         const human = opts.ascii ? sc.ascii() : sc.lines.map((l, i) => `${i}| ${l}`).join("\n");
         print(human, { lines: sc.lines, png: opts.png ? resolve(opts.png as string) : undefined });
       });
       return 0;
 
-    case "state":
+    case "wait-text":
       await withSession(async (s) => {
-        const st = await s.state();
-        const v = (n: number) => n.toFixed(3);
-        print(
-          `t=${st.t}ms mode=${st.mode}\n` +
-            `cv: ${st.cv.map((c, i) => `${i + 1}=${v(c)}V`).join(" ")}\n` +
-            `tr: ${st.tr.map((t, i) => `${i + 1}=${t ? 1 : 0}`).join(" ")}\n` +
-            `tr in: ${st.trIn.map((t) => (t ? 1 : 0)).join("")} in=${st.adc.in} param=${st.adc.param}` +
-            ` button=${st.buttonPressed ? "down" : "up"} event_drops=${st.eventDrops} log_seq=${st.logSeq}`,
-          st,
-        );
+        const line = await tt(s).waitForText(new RegExp(args[0] ?? fail("wait-text PATTERN")), {
+          timeoutMs: int((opts.timeout as string) ?? "5000", "--timeout"),
+        });
+        print(line, { line });
       });
       return 0;
 
     case "vars":
       await withSession(async (s) => {
-        const vars = await s.vars();
+        const vars = await tt(s).vars();
         const { patterns, ...rest } = vars;
         print(
           Object.entries(rest)
@@ -314,50 +420,39 @@ async function main(): Promise<number> {
       });
       return 0;
 
-    case "log":
-      await withSession(async (s) => {
-        const types = opts.type ? ((opts.type as string).split(",") as any) : undefined;
-        const entries = await s.log(int((opts.since as string) ?? "0", "--since"), types);
-        const fmt = (e: (typeof entries)[number]) =>
-          e.type === "cv"
-            ? `${e.seq}\t${e.t}ms\tCV ${e.ch} = ${e.volts.toFixed(3)}V (${e.raw})`
-            : e.type === "tr"
-              ? `${e.seq}\t${e.t}ms\tTR ${e.ch} ${e.high ? "high" : "low"}`
-              : `${e.seq}\t${e.t}ms\t${e.type} addr=0x${e.addr.toString(16)} ${Buffer.from(e.data).toString("hex")}`;
-        print(entries.map(fmt).join("\n"), entries);
-      });
-      return 0;
-
     case "scene-dump":
       await withSession(async (s) => {
         const which = args[0] === undefined || args[0] === "live" ? "live" : int(args[0], "SLOT");
-        const text = await s.sceneDump(which);
+        const text = await tt(s).sceneDump(which);
         print(text, { scene: text });
       });
       return 0;
 
-    case "wait-text":
+    case "preset-dump":
       await withSession(async (s) => {
-        const line = await s.waitForText(new RegExp(args[0] ?? fail("wait-text PATTERN")), {
-          timeoutMs: Number(opts.timeout ?? 5000),
-        });
-        print(line, { line });
+        const preset = await ans(s).presetDump();
+        const text = JSON.stringify(preset, null, 2);
+        if (opts.out) writeFileSync(opts.out as string, text);
+        else console.log(json ? JSON.stringify(preset) : text);
       });
       return 0;
 
-    case "raw":
+    case "patch":
       await withSession(async (s) => {
-        const results = await s.execRaw(...args);
-        console.log(results.map((r) => JSON.stringify(r)).join("\n"));
+        if (args[0] !== "in1") fail("patch in1 on|off");
+        await ans(s).patchIn1(args[1] !== "off");
       });
       return 0;
 
     case "test": {
       const root = await gitRoot(resolve((opts.worktree as string | undefined) ?? process.cwd()));
-      const files = args.length ? args : [join(root, "harness", "tests", "*.test.ts")];
+      const own = join(root, "tests", "e2e");
+      const files = args.length
+        ? args
+        : [existsSync(own) ? join(own, "*.test.ts") : join(HARNESS_DIR, "tests", "**", "*.test.ts")];
       const child = spawn(process.execPath, ["--test", "--test-concurrency=4", ...files], {
         stdio: "inherit",
-        env: { ...process.env, TT_WORKTREE: root },
+        env: { ...process.env, AVR32_WORKTREE: root },
       });
       return new Promise((r) => child.on("close", (code) => r(code ?? 1)));
     }
@@ -365,15 +460,14 @@ async function main(): Promise<number> {
     case "perf": {
       const file = resolve(args[0] ?? fail("perf SCENARIO"));
       const mod = await import(pathToFileURL(file).href);
-      const scenario: PerfScenario =
-        typeof mod.default === "function" ? { run: mod.default } : (mod.default ?? mod);
+      const scenario: PerfScenario = typeof mod.default === "function" ? { run: mod.default } : (mod.default ?? mod);
       scenario.name ??= basename(file).replace(/\.[jt]s$/, "");
       const result = await runPerf(scenario, {
         worktree: opts.worktree as string | undefined,
         baseline: opts.baseline as string | undefined,
         log,
       });
-      print(formatPerf(result, Number(opts.top ?? 20)), result);
+      print(formatPerf(result, opts.top === undefined ? 20 : int(opts.top, "--top")), result);
       return 0;
     }
 
@@ -382,11 +476,11 @@ async function main(): Promise<number> {
   }
 }
 
-main().then(
-  (code) => process.exit(code),
-  (e: Error) => {
-    if (json) console.log(JSON.stringify({ error: e.message }));
-    else console.error(`tt-harness: ${e.message}`);
-    process.exit(1);
-  },
-);
+// exit once piped output has been flushed
+const exit = (code: number) => process.stdout.write("", () => process.exit(code));
+
+main().then(exit, (e: Error) => {
+  if (json) console.log(JSON.stringify({ error: e.message }));
+  else console.error(`avr32-harness: ${e.message}`);
+  exit(1);
+});

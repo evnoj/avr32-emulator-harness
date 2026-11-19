@@ -1,11 +1,14 @@
 // JSON-RPC protocol between the client library (host) and ttd (VM).
 // Newline-delimited JSON over a unix socket.
 
-export const PROTOCOL_VERSION = 1;
+export const PROTOCOL_VERSION = 2;
 
-export const VM_NAME = process.env.TT_HARNESS_VM ?? "tt-harness";
-export const GUEST_SOCKET = "/tmp/tt-harness/ttd.sock";
-export const GUEST_LOG = "/tmp/tt-harness/ttd.log";
+export const VM_NAME = process.env.AVR32_HARNESS_VM ?? "avr32-harness";
+export const GUEST_SOCKET = "/tmp/avr32-harness/ttd.sock";
+export const GUEST_LOG = "/tmp/avr32-harness/ttd.log";
+
+export type ModuleName = "teletype" | "ansible";
+export const MODULES: ModuleName[] = ["teletype", "ansible"];
 
 export interface RpcRequest {
   id: number;
@@ -28,9 +31,9 @@ export interface PingResult {
 export interface BuildParams {
   // firmware worktree
   worktree: string;
-  // worktree whose harness/emu sources to use (default: worktree). Lets a
-  // baseline checkout that predates the harness be built.
-  emuWorktree?: string;
+  module: ModuleName;
+  // the harness emu/ directory to build with (the client's own)
+  emuDir: string;
   clean?: boolean;
   // profile builds use a fixed version string so screens match across checkouts
   profile?: boolean;
@@ -42,49 +45,29 @@ export interface BuildResult {
   output: string;
 }
 
-export interface SessionCreateParams {
-  worktree: string;
-  emuWorktree?: string;
-  // scene slot -> scene text (teletype scene file format), loaded into flash before boot
-  scenes?: Record<string, string>;
-  // flash slot to boot into (defaults to 0)
-  sceneSelect?: number;
-  // path (inside the VM) of a raw NVRAM image to boot from
-  nvram?: string;
+export interface SessionCreateParams extends BuildParams {
   // build before starting (default true)
   build?: boolean;
+  // raw emulator commands to run before boot (e.g. teletype scene_load)
+  setup?: string[];
+  // path (inside the VM) of a raw NVRAM image to boot from
+  nvram?: string;
+  // ansible: preset JSON loaded into flash before boot
+  preset?: string;
   boot?: boolean;
   // run the emulator under callgrind; collect the report with session.profile
   profile?: boolean;
-}
-
-export interface ProfileFunction {
-  // file relative to the worktree
-  file: string;
-  name: string;
-  // instructions executed in the function and its callees (inclusive) or itself (self)
-  inclusive: number;
-  self: number;
-}
-
-// Instruction counts (x86-64, deterministic) of firmware code, excluding the
-// emulator's mock hardware. A relative measure; not AVR32 cycles.
-export interface ProfileReport {
-  // initialize_module
-  boot: number;
-  // timer interrupt work (process_timers: CV slew/DAC, timer callbacks)
-  interrupts: number;
-  // main loop event handlers (scripts, keys, screen refresh, ...)
-  events: number;
-  total: number;
-  functions: ProfileFunction[];
+  // join the rack of this session: a shared i2c bus and clock
+  link?: string;
 }
 
 export interface SessionInfo {
   id: string;
+  module: ModuleName;
   worktree: string;
   binary: string;
   pid: number;
+  rack?: string;
   createdAt: string;
   lastUsedAt: string;
 }
@@ -99,4 +82,27 @@ export type EmuResponse = { ok: boolean; error?: string } & Record<string, unkno
 
 export interface SessionExecResult {
   results: EmuResponse[];
+}
+
+export interface ProfileFunction {
+  // file relative to the worktree
+  file: string;
+  name: string;
+  // instructions executed in the function and its callees (inclusive) or itself (self)
+  inclusive: number;
+  self: number;
+}
+
+// Instruction counts (x86-64, deterministic) of firmware code, excluding the
+// emulator's mock hardware. A relative measure; not AVR32 cycles.
+export interface ProfileReport {
+  // everything until main() first waits for an event
+  boot: number;
+  // timer interrupt work after boot (CV slew/DAC, timer callbacks)
+  interrupts: number;
+  // main loop work after boot (event handlers: scripts, keys, screen, grid...)
+  events: number;
+  total: number;
+  // after boot
+  functions: ProfileFunction[];
 }

@@ -1,8 +1,13 @@
 import assert from "node:assert/strict";
-import { test } from "node:test";
-import { scene, useHarness } from "./helpers.ts";
+import { describe, test } from "node:test";
+import { teletypeScene as scene } from "../../src/teletype.ts";
+import { useHarness } from "../../src/testing.ts";
 
-const { session } = useHarness();
+// run against a teletype firmware worktree
+const worktree = process.env.TELETYPE_WORKTREE;
+
+describe("teletype", { skip: !worktree && "set TELETYPE_WORKTREE" }, () => {
+const { teletype: session } = useHarness({ worktree });
 
 test("tab cycles live, edit and pattern modes", async () => {
   const tt = await session();
@@ -65,4 +70,5 @@ test("backspace edits the input line", async () => {
   await tt.key("backspace");
   await tt.type("3\n");
   assert.equal((await tt.vars()).x, 13);
+});
 });

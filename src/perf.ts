@@ -5,9 +5,11 @@ import { execFile } from "node:child_process";
 import { existsSync, mkdirSync, statSync } from "node:fs";
 import { join } from "node:path";
 import { promisify } from "node:util";
+import type { AnsibleOptions } from "./ansible.ts";
 import { Harness, type SessionOptions } from "./harness.ts";
 import type { ProfileFunction, ProfileReport } from "./protocol.ts";
 import type { Session } from "./session.ts";
+import type { TeletypeOptions } from "./teletype.ts";
 import { gitRoot, type Logger } from "./vm.ts";
 
 const execFileP = promisify(execFile);
@@ -15,8 +17,9 @@ const git = async (cwd: string, ...args: string[]) => (await execFileP("git", ["
 
 export interface PerfScenario {
   name?: string;
-  session?: SessionOptions;
-  run(s: Session): Promise<void>;
+  session?: SessionOptions & TeletypeOptions & AnsibleOptions;
+  // receives the module's session class (TeletypeSession, AnsibleSession)
+  run(s: any): Promise<void>;
 }
 
 export interface PerfRun {
@@ -44,19 +47,22 @@ export async function baselineWorktree(worktree: string, ref: string, log?: Logg
   if (existsSync(ref) && statSync(ref).isDirectory()) return gitRoot(ref);
   const sha = await git(worktree, "rev-parse", "--verify", `${ref}^{commit}`);
   const commonDir = await git(worktree, "rev-parse", "--path-format=absolute", "--git-common-dir");
-  const dir = join(commonDir, "tt-harness", "baselines", sha.slice(0, 12));
+  const dir = join(commonDir, "avr32-harness", "baselines", sha.slice(0, 12));
   if (!existsSync(join(dir, "libavr32", "src"))) {
     log?.(`checking out baseline ${ref} (${sha.slice(0, 12)}) in ${dir}`);
-    mkdirSync(join(commonDir, "tt-harness", "baselines"), { recursive: true });
+    mkdirSync(join(commonDir, "avr32-harness", "baselines"), { recursive: true });
     if (!existsSync(dir)) await git(worktree, "worktree", "add", "--detach", dir, sha);
     const ref_ = join(worktree, "libavr32");
-    await git(dir, "submodule", "update", "--init", ...(existsSync(join(ref_, ".git")) ? ["--reference", ref_] : []));
+    const reference = existsSync(join(ref_, ".git")) ? ["--reference", ref_] : [];
+    await git(dir, "submodule", "update", "--init", ...reference, "libavr32");
   }
   return dir;
 }
 
-async function profile(worktree: string, emuWorktree: string | undefined, scenario: PerfScenario, log?: Logger) {
-  const h = await Harness.connect({ worktree, emuWorktree, log });
+// the emulator is always built from this harness, so baselines use the same
+// mock hardware (and baselines that predate the harness work)
+async function profile(worktree: string, scenario: PerfScenario, log?: Logger) {
+  const h = await Harness.connect({ worktree, log });
   try {
     const s = await h.session({ ...scenario.session, profile: true, build: true });
     try {
@@ -75,19 +81,13 @@ export async function runPerf(scenario: PerfScenario, opts: PerfOptions = {}): P
   const worktree = await gitRoot(opts.worktree ?? process.cwd());
   const name = scenario.name ?? "scenario";
   opts.log?.(`profiling ${name} on ${worktree}`);
-  const current: PerfRun = { worktree, report: await profile(worktree, undefined, scenario, opts.log) };
+  const current: PerfRun = { worktree, report: await profile(worktree, scenario, opts.log) };
   let baseline: PerfRun | undefined;
   if (opts.baseline) {
     const dir = await baselineWorktree(worktree, opts.baseline, opts.log);
     const isRef = !existsSync(opts.baseline);
     opts.log?.(`profiling ${name} on baseline ${dir}`);
-    // the baseline is built with this worktree's emulator sources, so both use
-    // the same mock hardware (and baselines predating the harness work)
-    baseline = {
-      worktree: dir,
-      ref: isRef ? opts.baseline : undefined,
-      report: await profile(dir, worktree, scenario, opts.log),
-    };
+    baseline = { worktree: dir, ref: isRef ? opts.baseline : undefined, report: await profile(dir, scenario, opts.log) };
   }
   return { scenario: name, current, baseline };
 }

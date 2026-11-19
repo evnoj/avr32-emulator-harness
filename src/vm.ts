@@ -11,7 +11,8 @@ import { RpcClient } from "./rpc.ts";
 const execFileP = promisify(execFile);
 
 export const HARNESS_DIR = resolve(dirname(fileURLToPath(import.meta.url)), "..");
-const TEMPLATE = join(HARNESS_DIR, "lima", "tt-harness.yaml");
+export const EMU_DIR = join(HARNESS_DIR, "emu");
+const TEMPLATE = join(HARNESS_DIR, "lima", "avr32-harness.yaml");
 const DAEMON = join(HARNESS_DIR, "src", "daemon.ts");
 
 export interface VmStatus {
@@ -57,6 +58,8 @@ export async function repoRoot(path: string): Promise<string> {
   return dirname(stdout.trim());
 }
 
+const covers = (mounts: string[], dir: string) => mounts.some((m) => dir === m || dir.startsWith(m + "/"));
+
 export async function vmStatus(): Promise<VmStatus> {
   const out = await limactl(["list", "--json"]);
   for (const line of out.split("\n")) {
@@ -74,25 +77,33 @@ export function hostSocket(status?: VmStatus): string {
   return join(status?.dir ?? join(homedir(), ".lima", VM_NAME), "sock", "ttd.sock");
 }
 
-export async function vmUp(log?: Logger): Promise<VmStatus> {
+const mountsYaml = (dirs: string[]) =>
+  `.mounts=[${dirs.map((d) => `{"location":${JSON.stringify(d)},"writable":true}`).join(",")}]`;
+
+// Starts the VM, creating it or adding mounts as needed so that each of dirs
+// (and the harness) is visible inside it at the same path. Adding mounts
+// restarts the VM, which ends running sessions.
+export async function vmUp(log?: Logger, dirs: string[] = []): Promise<VmStatus> {
+  const need = [await repoRoot(HARNESS_DIR)];
+  for (const d of dirs) {
+    if (!covers(need, d)) need.push(await repoRoot(d).catch(() => d));
+  }
   let status = await vmStatus();
   if (status.status === "Missing") {
-    const mount = await repoRoot(HARNESS_DIR);
-    log?.(`creating VM ${VM_NAME} (mounting ${mount})`);
-    await limactl(
-      [
-        "start",
-        "--tty=false",
-        `--name=${VM_NAME}`,
-        "--set",
-        `.mounts=[{"location":${JSON.stringify(mount)},"writable":true}]`,
-        TEMPLATE,
-      ],
-      log,
-    );
-  } else if (status.status !== "Running") {
-    log?.(`starting VM ${VM_NAME}`);
-    await limactl(["start", "--tty=false", VM_NAME], log);
+    log?.(`creating VM ${VM_NAME} (mounting ${need.join(", ")})`);
+    await limactl(["start", "--tty=false", `--name=${VM_NAME}`, "--set", mountsYaml(need), TEMPLATE], log);
+  } else {
+    const missing = need.filter((d) => !covers(status.mounts, d));
+    if (missing.length) {
+      log?.(`adding VM mounts: ${missing.join(", ")} (restarts the VM)`);
+      if (status.status === "Running") await limactl(["stop", VM_NAME], log);
+      await limactl(["edit", "--tty=false", "--set", mountsYaml([...status.mounts, ...missing]), VM_NAME], log);
+      status = await vmStatus();
+    }
+    if (status.status !== "Running") {
+      log?.(`starting VM ${VM_NAME}`);
+      await limactl(["start", "--tty=false", VM_NAME], log);
+    }
   }
   status = await vmStatus();
   if (status.status !== "Running") throw new Error(`VM ${VM_NAME} is ${status.status}`);
@@ -146,9 +157,9 @@ export async function stopDaemon(status?: VmStatus): Promise<void> {
   await new Promise((r) => setTimeout(r, 300));
 }
 
-// Ensures the VM is running and ttd is reachable, starting either as needed.
-export async function connectDaemon(log?: Logger): Promise<RpcClient> {
-  const status = await vmUp(log);
+// Ensures the VM is running with dirs mounted and ttd is reachable.
+export async function connectDaemon(log?: Logger, dirs: string[] = []): Promise<RpcClient> {
+  const status = await vmUp(log, dirs);
   const sock = hostSocket(status);
   let found = await tryPing(sock);
   if (found && found.ping.protocol !== PROTOCOL_VERSION) {

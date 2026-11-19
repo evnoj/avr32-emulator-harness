@@ -1,13 +1,18 @@
 // ttd: the harness daemon. Runs inside the VM, builds emulators for worktrees and
 // manages emulator sessions. Serves newline-delimited JSON-RPC on a unix socket
 // that lima forwards to the host.
+//
+// Sessions can be linked into a rack: their emulators share an i2c bus and a
+// clock. Whichever member advances time drives the others in lockstep, one
+// millisecond at a time, and i2c transfers to another member's follower
+// address are delivered to it synchronously.
 
 import { spawn } from "node:child_process";
 import { createHash } from "node:crypto";
-import { existsSync, mkdirSync, rmSync, unlinkSync } from "node:fs";
+import { existsSync, mkdirSync, readdirSync, rmSync, unlinkSync } from "node:fs";
 import { createServer, type Socket } from "node:net";
-import { cpus, homedir } from "node:os";
-import { dirname, join } from "node:path";
+import { cpus, homedir, tmpdir } from "node:os";
+import { basename, dirname, join } from "node:path";
 import { createInterface } from "node:readline";
 import { fileURLToPath } from "node:url";
 import { EmuProcess } from "./emu-process.ts";
@@ -16,6 +21,7 @@ import {
   PROTOCOL_VERSION,
   type BuildParams,
   type BuildResult,
+  type EmuResponse,
   type PingResult,
   type ProfileFunction,
   type ProfileReport,
@@ -27,7 +33,7 @@ import {
 } from "./protocol.ts";
 
 const IDLE_TIMEOUT_MS = Number(process.env.TTD_IDLE_TIMEOUT_MS ?? 2 * 60 * 60 * 1000);
-const BUILD_ROOT = join(homedir(), ".cache", "tt-harness", "build");
+const BUILD_ROOT = join(homedir(), ".cache", "avr32-harness", "build");
 
 class RpcError extends Error {
   output?: string;
@@ -37,40 +43,34 @@ class RpcError extends Error {
   }
 }
 
-interface Session {
-  info: SessionInfo;
-  emu: EmuProcess;
+interface Queue {
   queue: Promise<unknown>;
-  profileFile?: string;
 }
 
-// callgrind --toggle-collect flips collection on entry and back on exit, with
-// collection initially off. Firmware entry points turn it on; mock hardware
-// called from firmware turns it off again. Toggled functions must not nest
-// other than entry point -> mock.
-const PROFILE_ENTRY_POINTS = ["initialize_module", "process_timers", "drain_events"];
-const PROFILE_MOCKS = [
-  "screen_draw_region",
-  "screen_clear",
-  "spi_write",
-  "spi_selectChip",
-  "spi_unselectChip",
-  "gpio_set_*",
-  "gpio_clr_*",
-  "gpio_get_pin_value",
-  "adc_convert",
-  "i2c_leader_*",
-  "flashc_*",
-];
+interface Session extends Queue {
+  info: SessionInfo;
+  emu: EmuProcess;
+  profileFile?: string;
+  followerAddr: number;
+  rack?: Rack;
+}
+
+interface Rack extends Queue {
+  id: string;
+  members: Session[];
+}
 
 const sessions = new Map<string, Session>();
 const builds = new Map<string, Promise<BuildResult>>();
 let nextSessionId = 1;
+let nextRackId = 1;
 
-function buildDirFor(worktree: string, emuWorktree = worktree, profile = false): string {
-  const key = `${worktree}\0${emuWorktree}${profile ? "\0profile" : ""}`;
-  const hash = createHash("sha256").update(key).digest("hex").slice(0, 12);
-  return join(BUILD_ROOT, hash);
+////////////////////////////////////////////////////////////////////////////////
+// builds
+
+function buildDirFor({ worktree, module, emuDir, profile }: BuildParams): string {
+  const key = [worktree, module, emuDir, profile ? "profile" : ""].join("\0");
+  return join(BUILD_ROOT, createHash("sha256").update(key).digest("hex").slice(0, 12));
 }
 
 function run(cmd: string, args: string[]): Promise<{ code: number; output: string }> {
@@ -84,35 +84,38 @@ function run(cmd: string, args: string[]): Promise<{ code: number; output: strin
   });
 }
 
-async function doBuild({ worktree, emuWorktree, clean, profile }: BuildParams): Promise<BuildResult> {
-  const emuDir = join(emuWorktree ?? worktree, "harness", "emu");
-  if (!existsSync(join(emuDir, "Makefile")))
-    throw new RpcError(`${emuDir}/Makefile not found (is the worktree mounted in the VM?)`);
-  if (!existsSync(join(worktree, "libavr32", "src")))
-    throw new RpcError(`${worktree}/libavr32 is empty; run git submodule update --init`);
-  const buildDir = buildDirFor(worktree, emuWorktree, profile);
-  if (clean) rmSync(buildDir, { recursive: true, force: true });
+async function doBuild(p: BuildParams): Promise<BuildResult> {
+  if (!existsSync(join(p.emuDir, "Makefile")))
+    throw new RpcError(`${p.emuDir}/Makefile not found (is the harness mounted in the VM?)`);
+  if (!existsSync(join(p.worktree, "libavr32", "src")))
+    throw new RpcError(`${p.worktree}/libavr32 is empty; run git submodule update --init`);
+  const buildDir = buildDirFor(p);
+  if (p.clean) rmSync(buildDir, { recursive: true, force: true });
   const { code, output } = await run("make", [
     "-C",
-    emuDir,
-    `REPO=${worktree}`,
+    p.emuDir,
+    `MODULE=${p.module}`,
+    `REPO=${p.worktree}`,
     `BUILD_DIR=${buildDir}`,
     `-j${cpus().length}`,
     "-s",
-    ...(profile ? ["GIT_VERSION=profile"] : []),
+    ...(p.profile ? ["GIT_VERSION=profile"] : []),
   ]);
   if (code !== 0) throw new RpcError(`build failed (exit ${code})`, output.slice(-20000));
-  return { binary: join(buildDir, "tt-emu"), buildDir, output };
+  return { binary: join(buildDir, "emu"), buildDir, output };
 }
 
-function build(params: BuildParams): Promise<BuildResult> {
-  // serialize builds of the same worktree
-  const key = buildDirFor(params.worktree, params.emuWorktree, params.profile);
+function build(p: BuildParams): Promise<BuildResult> {
+  // serialize builds of the same build dir
+  const key = buildDirFor(p);
   const prev = builds.get(key) ?? Promise.resolve();
-  const next = prev.catch(() => {}).then(() => doBuild(params));
+  const next = prev.catch(() => {}).then(() => doBuild(p));
   builds.set(key, next);
   return next;
 }
+
+////////////////////////////////////////////////////////////////////////////////
+// sessions and racks
 
 function getSession(id: string): Session {
   const s = sessions.get(id);
@@ -120,54 +123,111 @@ function getSession(id: string): Session {
   return s;
 }
 
-async function exec(s: Session, commands: string[]) {
+// commands for any member of a rack are serialized on the rack
+function enqueue<T>(s: Session, fn: () => Promise<T>): Promise<T> {
   s.info.lastUsedAt = new Date().toISOString();
-  const run = s.queue.catch(() => {}).then(() => s.emu.exec(commands));
-  s.queue = run;
+  const q: Queue = s.rack ?? s;
+  const run = q.queue.catch(() => {}).then(fn);
+  q.queue = run;
   return run;
+}
+
+function exec(s: Session, commands: string[]): Promise<EmuResponse[]> {
+  return enqueue(s, () => s.emu.exec(commands));
+}
+
+async function execOk(emu: EmuProcess, commands: string[]): Promise<EmuResponse[]> {
+  const results = await emu.exec(commands);
+  const failed = results.findIndex((r) => !r.ok);
+  if (failed >= 0) throw new RpcError(`${commands[failed].split(" ")[0]}: ${results[failed].error}`);
+  return results;
 }
 
 function hex(text: string): string {
   return Buffer.from(text, "utf8").toString("hex");
 }
 
+// callgrind --toggle-collect flips collection on entering and leaving a
+// function. The emulator turns collection on while firmware code runs; mock
+// hardware called from firmware turns it off again.
+const PROFILE_MOCKS = [
+  "screen_draw_region",
+  "screen_clear",
+  "spi_write",
+  "spi_selectChip",
+  "spi_unselectChip",
+  "gpio_set_*",
+  "gpio_clr_*",
+  "gpio_tgl_*",
+  "gpio_get_pin_value",
+  "adc_convert",
+  "i2c_leader_*",
+  "flashc_*",
+  "ftdi_*",
+  "emu_delay_*",
+];
+
+function spawnEmu(binary: string, profileFile?: string): EmuProcess {
+  if (!profileFile) return new EmuProcess(binary);
+  return new EmuProcess("valgrind", [
+    "--tool=callgrind",
+    "--separate-recs=1",
+    `--callgrind-out-file=${profileFile}`,
+    ...PROFILE_MOCKS.map((f) => `--toggle-collect=${f}`),
+    binary,
+  ]);
+}
+
+// Loads an ansible preset into flash by booting once and saving nvram, as the
+// firmware's preset loading (USB disk mode) only works on initialized flash.
+async function prepareNvram(binary: string, p: SessionCreateParams): Promise<string | undefined> {
+  if (!p.preset) return p.nvram;
+  if (p.module !== "ansible") throw new RpcError("preset is only supported for ansible");
+  const file = join(tmpdir(), `avr32-harness-${process.pid}-${nextSessionId}.nvram`);
+  const emu = new EmuProcess(binary);
+  try {
+    await execOk(emu, [
+      ...(p.nvram ? [`nvram_load ${p.nvram}`] : []),
+      "boot",
+      `preset_load ${hex(p.preset)}`,
+      `nvram_save ${file}`,
+    ]);
+  } finally {
+    emu.kill();
+  }
+  return file;
+}
+
 async function createSession(p: SessionCreateParams): Promise<SessionInfo> {
   const binary =
-    p.build === false
-      ? join(buildDirFor(p.worktree, p.emuWorktree, p.profile), "tt-emu")
-      : (await build({ worktree: p.worktree, emuWorktree: p.emuWorktree, profile: p.profile })).binary;
+    p.build === false ? join(buildDirFor(p), "emu") : (await build(p)).binary;
   if (!existsSync(binary)) throw new RpcError(`emulator not built: ${binary}`);
+  const linkTo = p.link ? getSession(p.link) : undefined;
+  const nvram = await prepareNvram(binary, p);
+
   const id = `s${nextSessionId++}`;
-  let emu: EmuProcess;
-  let profileFile: string | undefined;
-  if (p.profile) {
-    profileFile = join(dirname(binary), `callgrind.${id}.${process.pid}.out`);
-    emu = new EmuProcess("valgrind", [
-      "--tool=callgrind",
-      "--separate-recs=1",
-      `--callgrind-out-file=${profileFile}`,
-      ...[...PROFILE_ENTRY_POINTS, ...PROFILE_MOCKS].map((f) => `--toggle-collect=${f}`),
-      binary,
-    ]);
-  } else emu = new EmuProcess(binary);
+  const profileFile = p.profile ? join(dirname(binary), `callgrind.${id}.${process.pid}.out`) : undefined;
+  const emu = spawnEmu(binary, profileFile);
   const now = new Date().toISOString();
   const s: Session = {
-    info: { id, worktree: p.worktree, binary, pid: emu.pid, createdAt: now, lastUsedAt: now },
+    info: { id, module: p.module, worktree: p.worktree, binary, pid: emu.pid, createdAt: now, lastUsedAt: now },
     emu,
     queue: Promise.resolve(),
     profileFile,
+    followerAddr: -1,
   };
-  emu.child.on("exit", () => sessions.delete(id));
+  emu.onFollowerAddr = (addr) => (s.followerAddr = addr);
+  emu.child.on("exit", () => {
+    sessions.delete(id);
+    if (s.rack) s.rack.members = s.rack.members.filter((m) => m !== s);
+    if (p.preset && nvram) rmSync(nvram, { force: true });
+  });
 
-  const commands: string[] = [];
-  if (p.nvram) commands.push(`nvram_load ${p.nvram}`);
-  for (const [slot, text] of Object.entries(p.scenes ?? {})) commands.push(`scene_load ${slot} ${hex(text)}`);
-  if (p.sceneSelect !== undefined) commands.push(`scene_select ${p.sceneSelect}`);
+  const commands = [...(nvram ? [`nvram_load ${nvram}`] : []), ...(p.setup ?? [])];
   if (p.boot !== false) commands.push("boot");
   try {
-    const results = await exec(s, commands);
-    const failed = results.find((r) => !r.ok);
-    if (failed) throw new RpcError(`session setup failed: ${failed.error}`);
+    await execOk(emu, commands);
+    if (linkTo) await joinRack(s, linkTo);
   } catch (e) {
     emu.kill();
     throw e;
@@ -176,7 +236,70 @@ async function createSession(p: SessionCreateParams): Promise<SessionInfo> {
   return s.info;
 }
 
-async function annotate(file: string, inclusive: boolean): Promise<Map<string, number>> {
+async function stateTime(emu: EmuProcess): Promise<number> {
+  const [r] = await execOk(emu, ["state"]);
+  return r.t as number;
+}
+
+// Links s into other's rack: aligns their clocks, then turns on the bus.
+async function joinRack(s: Session, other: Session) {
+  let rack = other.rack;
+  if (!rack) {
+    rack = { id: `r${nextRackId++}`, members: [other], queue: Promise.resolve() };
+    await enqueue(other, () => addToRack(rack!, other));
+  }
+  await enqueue(other, async () => {
+    const [ts, tr] = [await stateTime(s.emu), await stateTime(other.emu)];
+    if (ts < tr) await execOk(s.emu, [`follow ${tr - ts}`]);
+    else if (tr < ts) for (const m of rack!.members) await execOk(m.emu, [`follow ${ts - tr}`]);
+    await addToRack(rack!, s);
+  });
+}
+
+async function addToRack(rack: Rack, s: Session) {
+  s.rack = rack;
+  s.info.rack = rack.id;
+  rack.members.push(s);
+  s.emu.busHandler = (req) => serveBus(s, req);
+  await execOk(s.emu, ["bus 1"]);
+}
+
+// a bus request from rack member s
+async function serveBus(s: Session, req: string): Promise<string> {
+  const rack = s.rack;
+  const others = rack ? rack.members.filter((m) => m !== s && m.emu.alive) : [];
+  if (req === "tick") {
+    for (const m of others) await execOk(m.emu, ["follow 1"]);
+    return "ok";
+  }
+  let m = req.match(/^tx (\d+) ([0-9a-f]*)$/);
+  if (m) {
+    const target = others.find((o) => o.followerAddr === Number(m![1]));
+    if (!target) return "handled 0";
+    if (target.emu.busWaiting) return target.emu.busRequest(`write ${m[1]} ${m[2]}`);
+    const [r] = await target.emu.exec([`ii_write ${m[1]} ${m[2]}`]);
+    return `handled ${r.handled ? 1 : 0}`;
+  }
+  m = req.match(/^rx (\d+) (\d+)$/);
+  if (m) {
+    const target = others.find((o) => o.followerAddr === Number(m![1]));
+    if (!target) return "handled 0";
+    if (target.emu.busWaiting) return target.emu.busRequest(`read ${m[1]} ${m[2]}`);
+    const [r] = await target.emu.exec([`ii_read ${m[1]} ${m[2]}`]);
+    return `handled ${r.handled ? 1 : 0} ${r.data ?? ""}`;
+  }
+  return "error";
+}
+
+function closeSession(s: Session) {
+  s.emu.kill();
+  sessions.delete(s.info.id);
+}
+
+////////////////////////////////////////////////////////////////////////////////
+// profiles
+
+async function annotate(file: string, inclusive: boolean): Promise<{ total: number; costs: Map<string, number> }> {
   const { code, output } = await run("callgrind_annotate", [
     `--inclusive=${inclusive ? "yes" : "no"}`,
     "--threshold=100",
@@ -185,11 +308,14 @@ async function annotate(file: string, inclusive: boolean): Promise<Map<string, n
   ]);
   if (code !== 0) throw new RpcError("callgrind_annotate failed", output);
   const costs = new Map<string, number>();
+  let total = 0;
   for (const line of output.split("\n")) {
+    const t = line.match(/^\s*([\d,]+)\s+(?:\([\s\d.]+%\)\s+)?PROGRAM TOTALS/);
+    if (t) total = Number(t[1].replaceAll(",", ""));
     const m = line.match(/^\s*([\d,]+)\s+(?:\([\s\d.]+%\)\s+)?(\S.*?):([^:\s]+)(?:\s+\[.*\])?$/);
     if (m) costs.set(`${m[2]}:${m[3]}`, Number(m[1].replaceAll(",", "")));
   }
-  return costs;
+  return { total, costs };
 }
 
 async function finishProfile(s: Session): Promise<ProfileReport> {
@@ -197,28 +323,40 @@ async function finishProfile(s: Session): Promise<ProfileReport> {
   await exec(s, ["quit"]).catch(() => {});
   await s.emu.exited;
   sessions.delete(s.info.id);
-  const [incl, self] = await Promise.all([annotate(s.profileFile, true), annotate(s.profileFile, false)]);
-  rmSync(s.profileFile, { force: true });
+  // the emulator dumps once after boot (<file>.1); the final dump is <file>
+  const dir = dirname(s.profileFile);
+  const parts = readdirSync(dir)
+    .filter((f) => f.startsWith(basename(s.profileFile!)))
+    .map((f) => join(dir, f));
+  try {
+    const [bootPart, mainPart] = [s.profileFile + ".1", s.profileFile];
+    if (!parts.includes(bootPart) || !parts.includes(mainPart))
+      throw new RpcError(`missing callgrind dumps; found ${parts.join(", ")}`);
+    const boot = (await annotate(bootPart, false)).total;
+    const [incl, self] = await Promise.all([annotate(mainPart, true), annotate(mainPart, false)]);
 
-  const root = s.info.worktree + "/";
-  const functions: ProfileFunction[] = [];
-  for (const [key, inclusive] of incl) {
-    const i = key.lastIndexOf(":");
-    const file = key.slice(0, i);
-    if (!file.startsWith(root) || file.startsWith(root + "harness/")) continue;
-    functions.push({ file: file.slice(root.length), name: key.slice(i + 1), inclusive, self: self.get(key) ?? 0 });
+    const root = s.info.worktree + "/";
+    const functions: ProfileFunction[] = [];
+    let interrupts = 0;
+    for (const [key, inclusive] of incl.costs) {
+      const i = key.lastIndexOf(":");
+      const file = key.slice(0, i);
+      const name = key.slice(i + 1);
+      if (file.endsWith("/emu/core/main.c") && name === "timer_interrupt") interrupts = inclusive;
+      // firmware code only: in the worktree, but not the harness (which may be a submodule)
+      if (!file.startsWith(root) || file.includes("/emu/core/") || file.includes("/emu/modules/")) continue;
+      functions.push({ file: file.slice(root.length), name, inclusive, self: self.costs.get(key) ?? 0 });
+    }
+    functions.sort((a, b) => b.inclusive - a.inclusive);
+    const events = self.total - interrupts;
+    return { boot, interrupts, events, total: boot + self.total, functions };
+  } finally {
+    for (const f of parts) rmSync(f, { force: true });
   }
-  functions.sort((a, b) => b.inclusive - a.inclusive);
-  const cost = (name: string) => functions.find((f) => f.name === name)?.inclusive ?? 0;
-  const emuCost = (name: string) => {
-    for (const [key, v] of incl) if (key.endsWith(`harness/emu/main.c:${name}`)) return v;
-    return 0;
-  };
-  const boot = cost("initialize_module");
-  const interrupts = cost("process_timers");
-  const events = emuCost("drain_events");
-  return { boot, interrupts, events, total: boot + interrupts + events, functions };
 }
+
+////////////////////////////////////////////////////////////////////////////////
+// rpc
 
 async function handle(method: string, params: any): Promise<unknown> {
   switch (method) {
@@ -240,15 +378,11 @@ async function handle(method: string, params: any): Promise<unknown> {
     }
     case "session.profile":
       return finishProfile(getSession(params.id));
-    case "session.close": {
-      const s = getSession(params.id);
-      s.emu.kill();
-      sessions.delete(params.id);
+    case "session.close":
+      closeSession(getSession(params.id));
       return {};
-    }
     case "session.closeAll":
-      for (const s of sessions.values()) s.emu.kill();
-      sessions.clear();
+      for (const s of [...sessions.values()]) closeSession(s);
       return {};
     case "shutdown":
       setTimeout(() => shutdown(), 50);
@@ -298,10 +432,10 @@ server.listen(GUEST_SOCKET, () => console.log(`ttd ${process.pid} listening on $
 setInterval(() => {
   const cutoff = Date.now() - IDLE_TIMEOUT_MS;
   for (const [id, s] of sessions) {
-    if (Date.parse(s.info.lastUsedAt) < cutoff) {
+    const rackUsed = s.rack?.members.some((m) => Date.parse(m.info.lastUsedAt) >= cutoff);
+    if (Date.parse(s.info.lastUsedAt) < cutoff && !rackUsed) {
       console.log(`closing idle session ${id}`);
-      s.emu.kill();
-      sessions.delete(id);
+      closeSession(s);
     }
   }
 }, 60_000).unref();

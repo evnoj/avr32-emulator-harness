@@ -51,24 +51,31 @@ export class Screen {
   png(scale = 4): Buffer {
     const w = this.width * scale;
     const h = this.height * scale;
-    const raw = Buffer.alloc((w + 1) * h);
-    for (let y = 0; y < h; y++) {
-      const row = y * (w + 1);
-      raw[row] = 0;
-      for (let x = 0; x < w; x++) raw[row + 1 + x] = this.pixel(Math.floor(x / scale), Math.floor(y / scale)) * 17;
-    }
-    const ihdr = Buffer.alloc(13);
-    ihdr.writeUInt32BE(w, 0);
-    ihdr.writeUInt32BE(h, 4);
-    ihdr[8] = 8; // bit depth
-    ihdr[9] = 0; // grayscale
-    return Buffer.concat([
-      Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]),
-      chunk("IHDR", ihdr),
-      chunk("IDAT", deflateSync(raw)),
-      chunk("IEND", Buffer.alloc(0)),
-    ]);
+    const px = new Uint8Array(w * h);
+    for (let y = 0; y < h; y++)
+      for (let x = 0; x < w; x++) px[y * w + x] = this.pixel(Math.floor(x / scale), Math.floor(y / scale)) * 17;
+    return encodePng(w, h, px);
   }
+}
+
+// 8-bit grayscale PNG from row-major pixels
+export function encodePng(w: number, h: number, pixels: Uint8Array): Buffer {
+  const raw = Buffer.alloc((w + 1) * h);
+  for (let y = 0; y < h; y++) {
+    raw[y * (w + 1)] = 0;
+    raw.set(pixels.subarray(y * w, (y + 1) * w), y * (w + 1) + 1);
+  }
+  const ihdr = Buffer.alloc(13);
+  ihdr.writeUInt32BE(w, 0);
+  ihdr.writeUInt32BE(h, 4);
+  ihdr[8] = 8; // bit depth
+  ihdr[9] = 0; // grayscale
+  return Buffer.concat([
+    Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]),
+    chunk("IHDR", ihdr),
+    chunk("IDAT", deflateSync(raw)),
+    chunk("IEND", Buffer.alloc(0)),
+  ]);
 }
 
 const CRC_TABLE = (() => {

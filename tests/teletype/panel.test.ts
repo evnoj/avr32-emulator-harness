@@ -1,8 +1,13 @@
 import assert from "node:assert/strict";
-import { test } from "node:test";
-import { scene, useHarness } from "./helpers.ts";
+import { describe, test } from "node:test";
+import { teletypeScene as scene } from "../../src/teletype.ts";
+import { useHarness } from "../../src/testing.ts";
 
-const { session } = useHarness();
+// run against a teletype firmware worktree
+const worktree = process.env.TELETYPE_WORKTREE;
+
+describe("teletype", { skip: !worktree && "set TELETYPE_WORKTREE" }, () => {
+const { teletype: session } = useHarness({ worktree });
 
 test("front button opens scene read mode; a held second press loads the scene chosen by PARAM", async () => {
   const tt = await session({
@@ -10,14 +15,14 @@ test("front button opens scene read mode; a held second press loads the scene ch
   });
   // 16 slots, two knob positions per slot with a dead zone between them
   await tt.setParam((7 * 2 + 0.5) / 32);
-  await tt.pressButton();
+  await tt.pressFront();
   await tt.advance(100);
   assert.equal(await tt.mode(), "preset_read");
   await tt.waitForText("SEVEN", { timeoutMs: 500 });
   // the load happens after ~15 key timer ticks (71ms) of holding
-  await tt.button(true);
+  await tt.front(true);
   await tt.advance(1200);
-  await tt.button(false);
+  await tt.front(false);
   await tt.advance(100);
   const v = await tt.vars();
   assert.equal(v.scene, 7);
@@ -43,4 +48,5 @@ test("i2c follower responses are returned to scripts", async () => {
   const rx = await tt.log(0, ["ii_rx"]);
   assert.equal(rx.length, 1);
   assert.equal(v.x, 0x1234);
+});
 });

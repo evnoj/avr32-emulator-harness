@@ -1,8 +1,13 @@
 import assert from "node:assert/strict";
-import { test } from "node:test";
-import { scene, useHarness } from "./helpers.ts";
+import { describe, test } from "node:test";
+import { teletypeScene as scene } from "../../src/teletype.ts";
+import { useHarness } from "../../src/testing.ts";
 
-const { session } = useHarness();
+// run against a teletype firmware worktree
+const worktree = process.env.TELETYPE_WORKTREE;
+
+describe("teletype", { skip: !worktree && "set TELETYPE_WORKTREE" }, () => {
+const { teletype: session } = useHarness({ worktree });
 
 const scripts = scene({
   "1": ["A ADD A 1"],
@@ -69,4 +74,5 @@ test("DEL delays a command", async () => {
   // enter is seen at the next 47ms HID poll; delays are processed on a 10ms clock
   const delay = change.t - start;
   assert.ok(delay >= 200 && delay <= 200 + 47 + 10, `changed ${delay}ms after enter`);
+});
 });

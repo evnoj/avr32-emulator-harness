@@ -1,8 +1,13 @@
 import assert from "node:assert/strict";
-import { test } from "node:test";
-import { scene, useHarness } from "./helpers.ts";
+import { describe, test } from "node:test";
+import { teletypeScene as scene } from "../../src/teletype.ts";
+import { useHarness } from "../../src/testing.ts";
 
-const { session } = useHarness();
+// run against a teletype firmware worktree
+const worktree = process.env.TELETYPE_WORKTREE;
+
+describe("teletype", { skip: !worktree && "set TELETYPE_WORKTREE" }, () => {
+const { teletype: session } = useHarness({ worktree });
 
 test("boots into live mode with the version on screen", async () => {
   const tt = await session();
@@ -101,4 +106,5 @@ test("emulation is deterministic", async () => {
   );
   assert.ok(runs[0].length > 20);
   assert.deepEqual(runs[0], runs[1]);
+});
 });

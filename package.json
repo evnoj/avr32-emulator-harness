@@ -1,14 +1,14 @@
 {
-  "name": "@teletype-ev/harness",
+  "name": "monome-avr32-test-harness",
   "version": "0.1.0",
-  "description": "Emulator-based end-to-end test harness for teletype firmware",
+  "description": "Emulator based end-to-end test harness for libavr32 monome module firmware (teletype, ansible)",
   "license": "GPL-2.0",
   "type": "module",
   "engines": {
     "node": ">=24"
   },
   "bin": {
-    "tt-harness": "bin/tt-harness.js"
+    "avr32-harness": "bin/avr32-harness.js"
   },
   "exports": {
     ".": {
@@ -19,7 +19,7 @@
   "scripts": {
     "build": "tsc",
     "typecheck": "tsc --noEmit -p tsconfig.check.json",
-    "test": "node --test --test-concurrency=4 'tests/*.test.ts'"
+    "test": "node --test --test-concurrency=4 'tests/**/*.test.ts'"
   },
   "devDependencies": {
     "@types/node": "^24.0.0",

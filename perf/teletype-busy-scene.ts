@@ -2,6 +2,8 @@
 // mode screen refreshes and typed commands.
 import type { PerfScenario } from "../src/index.ts";
 
+// run with: avr32-harness perf perf/teletype-busy-scene.ts -w <teletype worktree>
+
 const scene = `PERF BUSY
 
 #1
