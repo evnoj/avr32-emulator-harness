@@ -215,7 +215,8 @@ Gaps:
 
 ## Development
 
-`npm install && npm run typecheck`. The harness's own teletype tests run against a
-teletype worktree: `TELETYPE_WORKTREE=... npm test`. Adding a module means adding
+`npm install && npm run typecheck`. The tests live in the firmware repos (teletype
+and ansible `tests/e2e/`); run them there against a harness checkout with your
+changes. Adding a module means adding
 `emu/modules/<name>/{module.mk,module.c}` (see `emu/README.md`), a `Session`
 subclass, and detection in `src/harness.ts`.

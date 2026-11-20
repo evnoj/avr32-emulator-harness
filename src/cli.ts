@@ -11,7 +11,7 @@ import { formatPerf, runPerf, type PerfScenario } from "./perf.ts";
 import { GUEST_LOG, type ModuleName } from "./protocol.ts";
 import type { Session } from "./session.ts";
 import { TeletypeSession } from "./teletype.ts";
-import { connectDaemon, gitRoot, HARNESS_DIR, hostSocket, stopDaemon, vmDestroy, vmDown, vmShell, vmStatus, vmUp } from "./vm.ts";
+import { connectDaemon, gitRoot, hostSocket, stopDaemon, vmDestroy, vmDown, vmShell, vmStatus, vmUp } from "./vm.ts";
 
 const USAGE = `usage: avr32-harness <command> [options]
 
@@ -447,9 +447,8 @@ async function main(): Promise<number> {
     case "test": {
       const root = await gitRoot(resolve((opts.worktree as string | undefined) ?? process.cwd()));
       const own = join(root, "tests", "e2e");
-      const files = args.length
-        ? args
-        : [existsSync(own) ? join(own, "*.test.ts") : join(HARNESS_DIR, "tests", "**", "*.test.ts")];
+      if (!args.length && !existsSync(own)) fail(`no tests: ${own} doesn't exist; pass test files`);
+      const files = args.length ? args : [join(own, "*.test.ts")];
       const child = spawn(process.execPath, ["--test", "--test-concurrency=4", ...files], {
         stdio: "inherit",
         env: { ...process.env, AVR32_WORKTREE: root },

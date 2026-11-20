@@ -57,13 +57,11 @@ See `README.md`. The main gaps:
   - grid and arc
   - racks over i2c
   - profiles
-  - ansible wired up on its `test-harness` branch
-- Next:
-  - Move teletype onto this repo as a submodule, with its e2e tests in
-    `tests/e2e/`. Its tests live in `tests/teletype/` here until then.
-  - Later:
-    - MIDI
-    - USB disk mode (preset files)
-    - perf layer 2
-    - a timed mode that charges virtual time per instruction and lets interrupts
-      preempt
+  - teletype and ansible wired up on their `test-harness` branches, with their e2e
+    tests in `tests/e2e/`
+- Later:
+  - MIDI
+  - USB disk mode (preset files)
+  - perf layer 2
+  - a timed mode that charges virtual time per instruction and lets interrupts
+    preempt
