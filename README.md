@@ -222,3 +222,10 @@ and ansible `tests/e2e/`); run them there against a harness checkout with your
 changes. Adding a module means adding
 `emu/modules/<name>/{module.mk,module.c}` (see `emu/README.md`), a `Session`
 subclass, and detection in `src/harness.ts`.
+
+## License
+
+GPL-2.0 (see `LICENSE`), the license of monome-rack, whose mock hardware this
+harness adapts (`emu/mock/include/` and parts of `emu/core/hw.c` and
+`emu/modules/`). The firmware it builds (teletype, ansible, libavr32) is GPL-2.0
+too.
