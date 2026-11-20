@@ -1,5 +1,7 @@
 # monome-avr32-test-harness
 
+> **Credit:** this test harness builds on [monome-rack](https://github.com/Dewb/monome-rack) by [Dewb](https://github.com/Dewb)
+
 End-to-end testing of firmware for libavr32 based monome eurorack modules (teletype
 and ansible) without flashing hardware. The firmware runs unmodified in an emulator
 inside a lima VM. Tests and agents can:
