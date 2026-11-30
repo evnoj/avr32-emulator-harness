@@ -357,6 +357,11 @@ bool emu_ii_follower_read(uint8_t addr, uint8_t* data, uint8_t len) {
 ////////////////////////////////////////////////////////////////////////////////
 // usb: midi and disk mode are not emulated (grid and arc: monome_dev.c)
 
+// libavr32's usb.c tracks enumerations so the firmware can keep bulk traffic
+// off the bus during one. Nothing here enumerates (devices just appear), so no
+// enumeration is ever in progress.
+volatile uint8_t usb_enumeration_active = 0;
+
 void cdc_write(uint8_t* data, uint32_t bytes) {}
 void cdc_read(void) {}
 void cdc_setup(void) {}
