@@ -1,5 +1,13 @@
 # TODO
 
+## Done
+
+- Harness integration: `backend: "native" | "avr32"` on builds and sessions,
+  `--backend` / `AVR32_HARNESS_BACKEND`, `avr32-harness firmware` to build the
+  ELF. The teletype e2e suite gives identical results on both backends (35
+  pass, 2 pre-existing teletype failures, 1 todo), native in 8 s, avr32 in
+  2 min.
+
 ## Firmware (teletype), latent, no symptom today
 
 - Stack frames larger than the stack: `module/flash.c` `flash_prepare` has a
@@ -14,9 +22,10 @@
 
 ## Emulator
 
-- Integrate into the harness daemon (`~/repos/teletype-ev/harness/src/daemon.ts`
-  backend switch, build the AVR32 ELF in the VM, spawn `avr32emu -s MODULE`).
-- Ansible preset_load / preset_dump commands.
+- Ansible: run its e2e tests on this backend. They live on ansible-ev's
+  `test-harness` branch (`tests/e2e/`), which isn't merged into `main-ev` yet,
+  and that branch's harness submodule predates the backend switch. The preset
+  commands it needs are implemented and round-trip through flash.
 - MIDI and USB disk are not emulated.
 - Calibrate the TC tick (RC vs RC+1, 1001.6 Hz vs 1 kHz) against hardware with
   a metro test.
