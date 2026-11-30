@@ -6,9 +6,9 @@ import { basename, join, resolve } from "node:path";
 import { parseArgs } from "node:util";
 import { pathToFileURL } from "node:url";
 import { AnsibleSession } from "./ansible.ts";
-import { Harness } from "./harness.ts";
+import { defaultBackend, detectModule, Harness } from "./harness.ts";
 import { formatPerf, runPerf, type PerfScenario } from "./perf.ts";
-import { GUEST_LOG, type ModuleName } from "./protocol.ts";
+import { BACKENDS, FIRMWARE_ELF, GUEST_LOG, type Backend, type ModuleName } from "./protocol.ts";
 import type { Session } from "./session.ts";
 import { TeletypeSession } from "./teletype.ts";
 import { connectDaemon, gitRoot, hostSocket, stopDaemon, vmDestroy, vmDown, vmShell, vmStatus, vmUp } from "./vm.ts";
@@ -23,6 +23,8 @@ VM and daemon:
   vm restart-daemon                   restart ttd (after changing the harness's src/)
   vm logs                             show the ttd log
   build [--clean]                     build the emulator for the worktree
+  firmware                            build the worktree's AVR32 firmware (the ELF the
+                                      avr32 backend runs) in the monome-build-fw VM
 
 Sessions (an emulated module; persists between commands):
   start [--link ID] [--nvram PATH] [--no-build] [--no-boot] [--profile]
@@ -67,6 +69,11 @@ Testing:
 Options:
   -s, --session ID     session to act on
   -w, --worktree PATH  firmware worktree (default: git root of cwd)
+  --backend native|avr32  emulator backend for build/start/test (default:
+                       $AVR32_HARNESS_BACKEND, else native). native compiles the
+                       firmware for Linux against mock hardware; avr32 runs the
+                       firmware's real AVR32 build instruction by instruction
+                       (slower, faithful timing; see avr32emu/README.md)
   --json               machine readable output
 `;
 
@@ -76,6 +83,7 @@ const { values: opts, positionals } = parseArgs({
   options: {
     session: { type: "string", short: "s" },
     worktree: { type: "string", short: "w" },
+    backend: { type: "string" },
     json: { type: "boolean" },
     help: { type: "boolean", short: "h" },
     scene: { type: "string" },
@@ -128,8 +136,60 @@ function float(arg: unknown, what: string): number {
   return n;
 }
 
+function backend(): Backend {
+  const b = opts.backend as string | undefined;
+  if (b === undefined) return defaultBackend();
+  if (!(BACKENDS as string[]).includes(b)) fail(`--backend ${b}; expected ${BACKENDS.join(" or ")}`);
+  return b as Backend;
+}
+
 async function harness(): Promise<Harness> {
-  return Harness.connect({ worktree: opts.worktree as string | undefined, log });
+  return Harness.connect({ worktree: opts.worktree as string | undefined, backend: backend(), log });
+}
+
+async function buildVmStatus(vm: string): Promise<string> {
+  const out = await new Promise<string>((res) => {
+    const c = spawn("limactl", ["list", "--json"], { stdio: ["ignore", "pipe", "ignore"] });
+    let o = "";
+    c.stdout.on("data", (d: Buffer) => (o += d.toString()));
+    c.on("close", () => res(o));
+  });
+  for (const line of out.split("\n")) {
+    if (!line.trim()) continue;
+    const inst = JSON.parse(line);
+    if (inst.name === vm) return inst.status;
+  }
+  return "Missing";
+}
+
+// Builds the firmware's own AVR32 ELF with the dewb/monome-build toolchain
+// container, run by nerdctl in the monome-build-fw lima VM (AVR32_BUILD_VM).
+async function buildFirmware(): Promise<string> {
+  const root = await gitRoot(resolve((opts.worktree as string | undefined) ?? process.cwd()));
+  const module = detectModule(root);
+  const vm = process.env.AVR32_BUILD_VM ?? "monome-build-fw";
+  const inner = module === "ansible" ? "cd src; make" : "make";
+  const status = await buildVmStatus(vm);
+  if (status === "Missing")
+    fail(`lima VM ${vm} not found; it provides the dewb/monome-build toolchain container (set AVR32_BUILD_VM to use another)`);
+  if (status !== "Running") {
+    log(`starting VM ${vm}`);
+    await new Promise<void>((res, rej) => {
+      const c = spawn("limactl", ["start", "--tty=false", vm], { stdio: ["ignore", "ignore", "inherit"] });
+      c.on("close", (code) => (code === 0 ? res() : rej(new Error(`limactl start ${vm} failed (exit ${code})`))));
+    });
+  }
+  log(`building ${module} firmware in ${root} (${vm})`);
+  const child = spawn(
+    "limactl",
+    ["shell", vm, "nerdctl", "run", "--rm", "-v", `${root}:/target`, "dewb/monome-build", inner],
+    { stdio: "inherit" },
+  );
+  const code = await new Promise<number>((r) => child.on("close", (c) => r(c ?? 1)));
+  if (code !== 0) fail(`firmware build failed (exit ${code})`);
+  const elf = join(root, FIRMWARE_ELF[module]);
+  if (!existsSync(elf)) fail(`build finished but ${elf} is missing`);
+  return elf;
 }
 
 async function session(h: Harness): Promise<Session> {
@@ -191,6 +251,12 @@ async function main(): Promise<number> {
       return 0;
     }
 
+    case "firmware": {
+      const elf = await buildFirmware();
+      print(`built ${elf}`, { elf });
+      return 0;
+    }
+
     case "build": {
       const h = await harness();
       try {
@@ -233,7 +299,7 @@ async function main(): Promise<number> {
       try {
         const list = await h.sessions();
         const fmt = (s: (typeof list)[number]) =>
-          `${s.id}\t${s.module}\t${s.rack ? `rack ${s.rack}\t` : ""}${s.worktree}\tstarted ${s.createdAt}`;
+          `${s.id}\t${s.module}\t${s.backend}\t${s.rack ? `rack ${s.rack}\t` : ""}${s.worktree}\tstarted ${s.createdAt}`;
         print(list.map(fmt).join("\n") || "no sessions", list);
       } finally {
         h.close();
@@ -451,7 +517,7 @@ async function main(): Promise<number> {
       const files = args.length ? args : [join(own, "*.test.ts")];
       const child = spawn(process.execPath, ["--test", "--test-concurrency=4", ...files], {
         stdio: "inherit",
-        env: { ...process.env, AVR32_WORKTREE: root },
+        env: { ...process.env, AVR32_WORKTREE: root, AVR32_HARNESS_BACKEND: backend() },
       });
       return new Promise((r) => child.on("close", (code) => r(code ?? 1)));
     }

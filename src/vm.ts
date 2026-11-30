@@ -12,6 +12,7 @@ const execFileP = promisify(execFile);
 
 export const HARNESS_DIR = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 export const EMU_DIR = join(HARNESS_DIR, "emu");
+export const AVR32_DIR = join(HARNESS_DIR, "avr32emu");
 const TEMPLATE = join(HARNESS_DIR, "lima", "avr32-harness.yaml");
 const DAEMON = join(HARNESS_DIR, "src", "daemon.ts");
 

@@ -1,7 +1,7 @@
 // JSON-RPC protocol between the client library (host) and ttd (VM).
 // Newline-delimited JSON over a unix socket.
 
-export const PROTOCOL_VERSION = 2;
+export const PROTOCOL_VERSION = 3;
 
 export const VM_NAME = process.env.AVR32_HARNESS_VM ?? "avr32-harness";
 export const GUEST_SOCKET = "/tmp/avr32-harness/ttd.sock";
@@ -9,6 +9,19 @@ export const GUEST_LOG = "/tmp/avr32-harness/ttd.log";
 
 export type ModuleName = "teletype" | "ansible";
 export const MODULES: ModuleName[] = ["teletype", "ansible"];
+
+// native: the firmware compiled for Linux against mock hardware (emu/).
+// avr32: the firmware's own AVR32 ELF run by the instruction-level emulator
+// (avr32emu/); needs the ELF built in the worktree first.
+export type Backend = "native" | "avr32";
+export const BACKENDS: Backend[] = ["native", "avr32"];
+export const DEFAULT_BACKEND: Backend = "native";
+
+// where each module's build puts its ELF, relative to the worktree
+export const FIRMWARE_ELF: Record<ModuleName, string> = {
+  teletype: "module/teletype.elf",
+  ansible: "src/ansible.elf",
+};
 
 export interface RpcRequest {
   id: number;
@@ -34,6 +47,9 @@ export interface BuildParams {
   module: ModuleName;
   // the harness emu/ directory to build with (the client's own)
   emuDir: string;
+  // the harness avr32emu/ directory (for the avr32 backend)
+  avr32Dir?: string;
+  backend?: Backend;
   clean?: boolean;
   // profile builds use a fixed version string so screens match across checkouts
   profile?: boolean;
@@ -64,6 +80,7 @@ export interface SessionCreateParams extends BuildParams {
 export interface SessionInfo {
   id: string;
   module: ModuleName;
+  backend: Backend;
   worktree: string;
   binary: string;
   pid: number;

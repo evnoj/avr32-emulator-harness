@@ -62,7 +62,7 @@ export async function baselineWorktree(worktree: string, ref: string, log?: Logg
 // the emulator is always built from this harness, so baselines use the same
 // mock hardware (and baselines that predate the harness work)
 async function profile(worktree: string, scenario: PerfScenario, log?: Logger) {
-  const h = await Harness.connect({ worktree, log });
+  const h = await Harness.connect({ worktree, log, backend: "native" });
   try {
     const s = await h.session({ ...scenario.session, profile: true, build: true });
     try {

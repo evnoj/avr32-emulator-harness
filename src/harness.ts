@@ -1,11 +1,11 @@
 import { existsSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { AnsibleSession, type AnsibleOptions } from "./ansible.ts";
-import type { BuildResult, ModuleName, SessionCreateParams, SessionInfo } from "./protocol.ts";
+import { BACKENDS, DEFAULT_BACKEND, type Backend, type BuildResult, type ModuleName, type SessionCreateParams, type SessionInfo } from "./protocol.ts";
 import type { RpcClient } from "./rpc.ts";
 import { Session } from "./session.ts";
 import { TeletypeSession, teletypeSetup, type TeletypeOptions } from "./teletype.ts";
-import { connectDaemon, EMU_DIR, gitRoot, vmStatus, vmUp, type Logger } from "./vm.ts";
+import { AVR32_DIR, connectDaemon, EMU_DIR, gitRoot, vmStatus, vmUp, type Logger } from "./vm.ts";
 
 // Which module's firmware a worktree contains.
 export function detectModule(worktree: string): ModuleName {
@@ -15,9 +15,21 @@ export function detectModule(worktree: string): ModuleName {
   throw new Error(`${worktree} doesn't look like teletype or ansible firmware; pass module explicitly`);
 }
 
+// the backend named by AVR32_HARNESS_BACKEND, else native
+export function defaultBackend(): Backend {
+  const b = process.env.AVR32_HARNESS_BACKEND;
+  if (!b) return DEFAULT_BACKEND;
+  if (!(BACKENDS as string[]).includes(b)) throw new Error(`AVR32_HARNESS_BACKEND=${b}; expected ${BACKENDS.join(" or ")}`);
+  return b as Backend;
+}
+
 export interface ConnectOptions {
   // default firmware worktree (defaults to the git root of the cwd)
   worktree?: string;
+  // default emulator backend for sessions and builds (default:
+  // AVR32_HARNESS_BACKEND, else native). avr32 runs the firmware's own AVR32
+  // build (module/teletype.elf, src/ansible.elf); build it first.
+  backend?: Backend;
   // more worktrees that sessions will use, so they're mounted up front
   // (mounting later restarts the VM)
   worktrees?: string[];
@@ -29,6 +41,8 @@ export interface SessionOptions {
   worktree?: string;
   // default: detected from the worktree
   module?: ModuleName;
+  // emulator backend (default: the harness's)
+  backend?: Backend;
   // path of a raw NVRAM image (must be inside a mounted repo)
   nvram?: string;
   // rebuild the emulator before starting (default: only for the first session
@@ -49,14 +63,16 @@ const sessionClass = (module: ModuleName) => (module === "teletype" ? TeletypeSe
 
 export class Harness {
   readonly worktree: string;
+  readonly backend: Backend;
   readonly rpc: RpcClient;
   private log?: Logger;
   private built = new Set<string>();
   private mounted = new Set<string>();
 
-  private constructor(rpc: RpcClient, worktree: string, log?: Logger) {
+  private constructor(rpc: RpcClient, worktree: string, backend: Backend, log?: Logger) {
     this.rpc = rpc;
     this.worktree = worktree;
+    this.backend = backend;
     this.log = log;
   }
 
@@ -65,7 +81,7 @@ export class Harness {
     const worktree = await gitRoot(resolve(opts.worktree ?? process.cwd()));
     const others = await Promise.all((opts.worktrees ?? []).map((w) => gitRoot(resolve(w))));
     const rpc = await connectDaemon(opts.log, [worktree, ...others]);
-    const h = new Harness(rpc, worktree, opts.log);
+    const h = new Harness(rpc, worktree, opts.backend ?? defaultBackend(), opts.log);
     for (const w of [worktree, ...others]) h.mounted.add(w);
     return h;
   }
@@ -83,23 +99,39 @@ export class Harness {
     return worktree;
   }
 
-  async build({ worktree, module, clean = false }: { worktree?: string; module?: ModuleName; clean?: boolean } = {}): Promise<BuildResult> {
+  async build({
+    worktree,
+    module,
+    backend,
+    clean = false,
+  }: { worktree?: string; module?: ModuleName; backend?: Backend; clean?: boolean } = {}): Promise<BuildResult> {
     const w = await this.resolveWorktree(worktree);
     const m = module ?? detectModule(w);
-    const r = await this.rpc.call<BuildResult>("build", { worktree: w, module: m, emuDir: EMU_DIR, clean });
-    this.built.add(`${w}\0${m}`);
+    const b = backend ?? this.backend;
+    const r = await this.rpc.call<BuildResult>("build", {
+      worktree: w,
+      module: m,
+      backend: b,
+      emuDir: EMU_DIR,
+      avr32Dir: AVR32_DIR,
+      clean,
+    });
+    this.built.add(`${w}\0${m}\0${b}`);
     return r;
   }
 
   private async create(opts: SessionOptions, setup: string[], preset?: string): Promise<Session> {
     const worktree = await this.resolveWorktree(opts.worktree);
     const module = opts.module ?? detectModule(worktree);
-    const key = `${worktree}\0${module}`;
+    const backend = opts.backend ?? this.backend;
+    const key = `${worktree}\0${module}\0${backend}`;
     const build = opts.build ?? !this.built.has(key);
     const params: SessionCreateParams = {
       worktree,
       module,
+      backend,
       emuDir: EMU_DIR,
+      avr32Dir: AVR32_DIR,
       setup: [...setup, ...(opts.setup ?? [])],
       nvram: opts.nvram ? resolve(opts.nvram) : undefined,
       preset,

@@ -4,7 +4,9 @@
 
 End-to-end testing of firmware for libavr32 based monome eurorack modules (teletype
 and ansible) without flashing hardware. The firmware runs unmodified in an emulator
-inside a lima VM. Tests and agents can:
+inside a lima VM, either compiled natively against mock hardware (`emu/`, fast) or
+as its real AVR32 build in an instruction-level emulator (`avr32emu/`, faithful);
+see Backends below. Tests and agents can:
 
 - type on teletype's keyboard and read its screen
 - press grid keys, turn arc encoders, and read their LEDs
@@ -76,6 +78,46 @@ $H run -s s1 "CV 5 V 3"           # teletype drives ansible's CV 1
 
 Sessions persist between commands. Commands act on the latest session for the
 worktree unless given `-s ID`. Add `--json` for machine readable output.
+
+## Backends
+
+Two emulators run the firmware; both speak the same protocol and the whole
+CLI/library works on either:
+
+- `native` (default): the firmware's sources compiled for Linux against mock
+  hardware (`emu/`). Fast (boots in zero virtual time, runs far faster than real
+  time), with the fidelity gaps listed under "How it works".
+- `avr32`: the firmware's own AVR32 build (`module/teletype.elf`,
+  `src/ansible.elf`) run instruction by instruction with the UC3B peripherals
+  modelled (`avr32emu/`). What the hardware does, including CPU exceptions,
+  interrupt timing, the real tick rate and poll phases, at about half real time.
+  Use it to confirm a native result, to chase timing or memory bugs, or as a final
+  pass; `avr32emu/BUGS.md` lists firmware bugs only this backend shows.
+
+Select with `--backend avr32` on `build`, `start` and `test`, or with
+`AVR32_HARNESS_BACKEND=avr32` (the library's `Harness.connect({ backend })` and
+per-session `{ backend }` override it). The avr32 backend needs the firmware's ELF
+in the worktree: `$H firmware` builds it with the `dewb/monome-build` toolchain
+container in the `monome-build-fw` lima VM (`AVR32_BUILD_VM`), the same way the
+firmware is built for flashing. Rebuild it after changing firmware sources; the
+native backend rebuilds itself from the sources on `start`.
+
+```sh
+$H firmware                   # module/teletype.elf (or src/ansible.elf)
+$H start --backend avr32
+$H run "CV 1 V 5"; $H state
+AVR32_HARNESS_BACKEND=avr32 $H test
+```
+
+Timing differs between the backends by design, and tests written against native
+timing can fail on avr32 where they sample at exact poll edges:
+
+- Boot takes the firmware's real init time (about 1.5 s virtual); `TIME` and
+  absolute timestamps in the log are offset by it.
+- The tick is the firmware's own 1001.6 Hz (TC RC=468), not an ideal 1 kHz.
+- Inputs land at the next poll (47 ms HID, 20 ms grid/arc, 50 ms keys) instead of
+  immediately. Advance a little past a poll before asserting.
+- Profiling (`--profile`, `perf`) is native only.
 
 Time only moves on commands that advance it (`advance`, held keys, `wait-text`,
 grid presses). For example:
@@ -186,7 +228,10 @@ needs hardware.
 
 ## How it works, and fidelity gaps
 
-The emulator is the firmware's sources built natively for Linux against mock
+This section describes the native backend; `avr32emu/README.md` describes the
+AVR32 one, which has none of the gaps below except USB disk mode and MIDI.
+
+The native emulator is the firmware's sources built natively for Linux against mock
 hardware (`emu/`). The firmware's own `main()` runs on a separate stack and yields
 when its event queue is empty. `delay_ms` advances virtual time and runs timer
 interrupts, as on hardware.
@@ -214,18 +259,23 @@ Gaps:
   so clients restart old daemons automatically.
 - `limactl shell avr32-harness` opens a shell in the VM. Builds live in
   `~/.cache/avr32-harness/build/`.
+- "module/teletype.elf not found" on the avr32 backend: run `$H firmware` (needs
+  the `monome-build-fw` VM with the `dewb/monome-build` image).
 
 ## Development
 
 `npm install && npm run typecheck`. The tests live in the firmware repos (teletype
 and ansible `tests/e2e/`); run them there against a harness checkout with your
 changes. Adding a module means adding
-`emu/modules/<name>/{module.mk,module.c}` (see `emu/README.md`), a `Session`
-subclass, and detection in `src/harness.ts`.
+`emu/modules/<name>/{module.mk,module.c}` (see `emu/README.md`), a board in
+`avr32emu/src/board_<name>.c` (see `avr32emu/README.md`), a `Session`
+subclass, and detection in `src/harness.ts`. The avr32 emulator builds and runs
+on the host too (`make -C avr32emu`), which is the quickest way to work on it.
 
 ## License
 
 GPL-2.0 (see `LICENSE`), the license of monome-rack, whose mock hardware this
 harness adapts (`emu/mock/include/` and parts of `emu/core/hw.c` and
-`emu/modules/`). The firmware it builds (teletype, ansible, libavr32) is GPL-2.0
+`emu/modules/`). `avr32emu/` is original; its decoder table is generated from
+binutils' AVR32 opcode tables (`avr32emu/docs/binutils/`, GPL). The firmware it builds (teletype, ansible, libavr32) is GPL-2.0
 too.

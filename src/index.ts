@@ -1,4 +1,4 @@
-export { Harness, detectModule, type ConnectOptions, type SessionOptions } from "./harness.ts";
+export { Harness, detectModule, defaultBackend, type ConnectOptions, type SessionOptions } from "./harness.ts";
 export {
   Session,
   Grid,
@@ -31,7 +31,9 @@ export {
 export { Screen, SCREEN_WIDTH, SCREEN_HEIGHT, encodePng } from "./screen.ts";
 export { chordReports, textReports, charReports, report, MOD, KEY, KEY_NAMES, type Report } from "./keys.ts";
 export { vmStatus, vmUp, vmDown, vmDestroy, type VmStatus } from "./vm.ts";
+export { BACKENDS, DEFAULT_BACKEND, FIRMWARE_ELF } from "./protocol.ts";
 export type {
+  Backend,
   BuildResult,
   SessionInfo,
   EmuResponse,

@@ -17,6 +17,7 @@ import { createInterface } from "node:readline";
 import { fileURLToPath } from "node:url";
 import { EmuProcess } from "./emu-process.ts";
 import {
+  FIRMWARE_ELF,
   GUEST_SOCKET,
   PROTOCOL_VERSION,
   type BuildParams,
@@ -68,8 +69,8 @@ let nextRackId = 1;
 ////////////////////////////////////////////////////////////////////////////////
 // builds
 
-function buildDirFor({ worktree, module, emuDir, profile }: BuildParams): string {
-  const key = [worktree, module, emuDir, profile ? "profile" : ""].join("\0");
+function buildDirFor({ worktree, module, emuDir, profile, backend }: BuildParams): string {
+  const key = [worktree, module, emuDir, profile ? "profile" : "", backend === "avr32" ? "avr32" : ""].join("\0");
   return join(BUILD_ROOT, createHash("sha256").update(key).digest("hex").slice(0, 12));
 }
 
@@ -84,7 +85,30 @@ function run(cmd: string, args: string[]): Promise<{ code: number; output: strin
   });
 }
 
+// the firmware's own ELF, which the avr32 backend runs
+function firmwareElf(p: BuildParams): string {
+  const elf = join(p.worktree, FIRMWARE_ELF[p.module]);
+  if (!existsSync(elf))
+    throw new RpcError(
+      `${elf} not found; the avr32 backend runs the firmware's own build. Build it first: avr32-harness firmware`,
+    );
+  return elf;
+}
+
+async function buildAvr32(p: BuildParams): Promise<BuildResult> {
+  if (!p.avr32Dir || !existsSync(join(p.avr32Dir, "Makefile")))
+    throw new RpcError(`${p.avr32Dir}/Makefile not found (is the harness mounted in the VM?)`);
+  if (p.profile) throw new RpcError("profiling (callgrind) is only supported by the native backend");
+  firmwareElf(p);
+  const buildDir = buildDirFor(p);
+  if (p.clean) rmSync(buildDir, { recursive: true, force: true });
+  const { code, output } = await run("make", ["-C", p.avr32Dir, `BUILD=${buildDir}`, `-j${cpus().length}`, "-s"]);
+  if (code !== 0) throw new RpcError(`avr32emu build failed (exit ${code})`, output.slice(-20000));
+  return { binary: join(buildDir, "avr32emu"), buildDir, output };
+}
+
 async function doBuild(p: BuildParams): Promise<BuildResult> {
+  if (p.backend === "avr32") return buildAvr32(p);
   if (!existsSync(join(p.emuDir, "Makefile")))
     throw new RpcError(`${p.emuDir}/Makefile not found (is the harness mounted in the VM?)`);
   if (!existsSync(join(p.worktree, "libavr32", "src")))
@@ -167,8 +191,15 @@ const PROFILE_MOCKS = [
   "emu_delay_*",
 ];
 
-function spawnEmu(binary: string, profileFile?: string): EmuProcess {
-  if (!profileFile) return new EmuProcess(binary);
+// the emulator command line for a session: the avr32 emulator takes the module
+// and the firmware ELF
+function emuArgs(p: BuildParams): string[] {
+  return p.backend === "avr32" ? ["-s", p.module, firmwareElf(p)] : [];
+}
+
+function spawnEmu(binary: string, p: BuildParams, profileFile?: string): EmuProcess {
+  if (!profileFile) return new EmuProcess(binary, emuArgs(p));
+  if (p.backend === "avr32") throw new RpcError("profiling (callgrind) is only supported by the native backend");
   return new EmuProcess("valgrind", [
     "--tool=callgrind",
     "--separate-recs=1",
@@ -184,7 +215,7 @@ async function prepareNvram(binary: string, p: SessionCreateParams): Promise<str
   if (!p.preset) return p.nvram;
   if (p.module !== "ansible") throw new RpcError("preset is only supported for ansible");
   const file = join(tmpdir(), `avr32-harness-${process.pid}-${nextSessionId}.nvram`);
-  const emu = new EmuProcess(binary);
+  const emu = new EmuProcess(binary, emuArgs(p));
   try {
     await execOk(emu, [
       ...(p.nvram ? [`nvram_load ${p.nvram}`] : []),
@@ -200,17 +231,26 @@ async function prepareNvram(binary: string, p: SessionCreateParams): Promise<str
 
 async function createSession(p: SessionCreateParams): Promise<SessionInfo> {
   const binary =
-    p.build === false ? join(buildDirFor(p), "emu") : (await build(p)).binary;
+    p.build === false ? join(buildDirFor(p), p.backend === "avr32" ? "avr32emu" : "emu") : (await build(p)).binary;
   if (!existsSync(binary)) throw new RpcError(`emulator not built: ${binary}`);
   const linkTo = p.link ? getSession(p.link) : undefined;
   const nvram = await prepareNvram(binary, p);
 
   const id = `s${nextSessionId++}`;
   const profileFile = p.profile ? join(dirname(binary), `callgrind.${id}.${process.pid}.out`) : undefined;
-  const emu = spawnEmu(binary, profileFile);
+  const emu = spawnEmu(binary, p, profileFile);
   const now = new Date().toISOString();
   const s: Session = {
-    info: { id, module: p.module, worktree: p.worktree, binary, pid: emu.pid, createdAt: now, lastUsedAt: now },
+    info: {
+      id,
+      module: p.module,
+      backend: p.backend ?? "native",
+      worktree: p.worktree,
+      binary,
+      pid: emu.pid,
+      createdAt: now,
+      lastUsedAt: now,
+    },
     emu,
     queue: Promise.resolve(),
     profileFile,
