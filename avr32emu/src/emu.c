@@ -474,7 +474,7 @@ static void json_value(struct emu *e, uint32_t addr, const struct dw_type *t, in
     switch (t->kind) {
     case DW_BASE: case DW_ENUM: case DW_POINTER: {
         int64_t v = emu_read_scalar(e, addr, t);
-        if (t->is_bool) emu_out(v ? "true" : "false");
+        if (t->is_bool) emu_out(v ? "1" : "0");
         else emu_out("%lld", (long long)v);
         return;
     }

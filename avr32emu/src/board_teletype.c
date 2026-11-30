@@ -326,9 +326,10 @@ static void cmd_keys(struct emu *e, char *args)
         emu_call(e, tt.sym_hid_parse_frame, tt.frame_buf, 8, 0);
         if (hold)
             emu_advance_ms(e, (uint32_t)hold);
-        else {
-            /* hold 0: like a human typist, keep the frame until the firmware's
-             * HID poll has seen it, then move on at the next millisecond */
+        /* like a human typist, keep the frame until the firmware's 47 ms HID
+         * poll has seen it (a poll delayed by main-loop work can otherwise miss
+         * a frame held for a whole period), then move on at the next ms */
+        if (!tt.frame_polled) {
             emu_run_until(e, frame_polled, NULL, 200);
             emu_advance_ms(e, 1);
         }
