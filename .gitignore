@@ -2,3 +2,7 @@ node_modules/
 dist/
 emu/build/
 .fixtures/
+avr32emu/build/
+avr32emu/docs/*.pdf
+avr32emu/docs/toolchain/
+__pycache__/

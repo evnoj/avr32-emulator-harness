@@ -1,0 +1,13 @@
+kria_page_trig                59 steps    5.5s  {'timing': 1, 'value': 3}
+kria_page_note                59 steps    6.3s  {'timing': 1}
+kria_page_oct                 59 steps    5.1s  {'timing': 1}
+kria_page_dur                 59 steps    5.3s  {'timing': 1}
+kria_tracks                   51 steps    4.3s  {'timing': 1}
+kria_scale_pattern            39 steps    6.0s  {'timing': 1}
+kria_mods_held                44 steps    6.2s  {'timing': 1, 'value': 2, 'error': 1, 'crash': 1}
+kria_preset_mode              29 steps    5.2s  {'timing': 1}
+mp_pages                      48 steps    8.5s  {'timing': 1}
+es_patterns                   60 steps   10.0s  {'timing': 1, 'value': 1}
+levels_cycles_detail          43 steps    6.8s  {'timing': 3}
+stress_kria_long              23 steps   18.3s  {'timing': 1}
+scenarios: 12 discrepancies: {'timing': 14, 'value': 6, 'error': 1, 'crash': 1}

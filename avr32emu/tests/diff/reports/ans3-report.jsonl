@@ -1,0 +1,204 @@
+{"scenario": "arc_random_0", "step": 5, "category": "timing", "detail": {"field": "t", "native": 204, "avr32": 200}}
+{"scenario": "arc_random_0", "step": 36, "category": "value", "detail": {"cmd": "arc_leds", "diff": {"levels": {"native": "000000000000000000000000000000000000000ff00000000000000000000000000000000000000000000000000000000000000ff00000000000000000000000000000000000000000000000000000000000000ff00000000000000000000000000000000000000000000000000000000000000ff00000000000000000000000", "avr32": "000000000000000000000000000000000000000ff00000000000000000000000000000000000000000000000000000000000000000005fa00000000000000000000000000000000000000000000000000000000ff00000000000000000000000000000000000000000000000000000000000000ff00000000000000000000000"}}}}
+{"scenario": "arc_random_0", "step": 37, "category": "value", "detail": {"field": "cv", "native": [0, 0, 0, 0], "avr32": [0, 400, 0, 0]}}
+{"scenario": "arc_random_0", "step": 45, "category": "value", "detail": {"field": "cv", "native": [0, 492, 0, 0], "avr32": [0, 492, 40, 0]}}
+{"scenario": "arc_random_0", "step": 124, "category": "value", "detail": {"field": "cv", "native": [480, 0, 960, 876], "avr32": [480, 0, 880, 876]}}
+{"scenario": "arc_random_0", "step": 133, "category": "timing", "detail": {"field": "log", "entry": ["cv", 2, 400, null, null], "native_t": 753, "avr32_t": 785, "entries": 150}}
+{"scenario": "arc_random_1", "step": 5, "category": "timing", "detail": {"field": "t", "native": 204, "avr32": 200}}
+{"scenario": "arc_random_1", "step": 73, "category": "value", "detail": {"cmd": "arc_leds", "diff": {"levels": {"native": "000000000000000000000000000000000000000ff00000000000000000000000000000000000000000000000000000000000000ff00000000000000000000000000000000000000000000000000000000000000ff00000000000000000000000000000000000000000000000000000000000000ff00000000000000000000000", "avr32": "000000000000000000000000000000000000000ff00000000000000000000000000000000000000000000000000000000000000000005fa00000000000000000000000000000000000000000000000000000000ff00000000000000000000000000000000000000000000000000000000000000ff00000000000000000000000"}}}}
+{"scenario": "arc_random_1", "step": 74, "category": "value", "detail": {"field": "cv", "native": [0, 0, 0, 0], "avr32": [0, 480, 0, 0]}}
+{"scenario": "arc_random_1", "step": 140, "category": "timing", "detail": {"field": "log", "entry": ["cv", 2, 36, null, null], "native_t": 486, "avr32_t": 467, "entries": 109}}
+{"scenario": "arc_random_2", "step": 5, "category": "timing", "detail": {"field": "t", "native": 204, "avr32": 200}}
+{"scenario": "arc_random_2", "step": 10, "category": "timing", "detail": {"field": "t", "native": 264, "avr32": 260}}
+{"scenario": "arc_random_2", "step": 35, "category": "value", "detail": {"cmd": "arc_leds", "diff": {"levels": {"native": "000000000000000000000000000000000000000ff00000000000000000000000000000000000000000000000000000000000000ff0000000000000000000000000000000000000000000000000000000000000000000000000bf400000000000000000000000000000000000000000000000000ff00000000000000000000000", "avr32": "000000000000000000000000000000000000000ff00000000000000000000000000000000000000000000000000000000000000ff00000000000000000000000000000000000000000000000000000000000000000005fa00000000000000000000000000000000000000000000000000000000ff00000000000000000000000"}}}}
+{"scenario": "arc_random_2", "step": 36, "category": "value", "detail": {"field": "cv", "native": [0, 0, 960, 0], "avr32": [0, 0, 560, 0]}}
+{"scenario": "arc_random_2", "step": 49, "category": "value", "detail": {"field": "cv", "native": [0, 0, 480, 0], "avr32": [0, 420, 480, 0]}}
+{"scenario": "arc_random_2", "step": 60, "category": "value", "detail": {"field": "cv", "native": [0, 420, 480, 0], "avr32": [480, 420, 480, 0]}}
+{"scenario": "arc_random_2", "step": 76, "category": "value", "detail": {"cmd": "arc_leds", "diff": {"levels": {"native": "00000000000000000000000000000000000000077000000000bf40000000000000000000000000000000000000000000000000077001fe000000000000000000000000000000000000000000000000000000000770005fa00000000000000000000000000000000000000000000000000000000ff00000000000000000000000", "avr32": "00000000000000000000000000000000000000077000000000bf40000000000000000000000000000000000000000000000000077001fe000000000000000000000000000000000000000000000000000000000770005fa00000000000000000000000000000000000000000000000000000000770005fa00000000000000000"}}}}
+{"scenario": "arc_random_2", "step": 80, "category": "value", "detail": {"cmd": "arc_leds", "diff": {"levels": {"native": "00000000000000000000000000000000000000077000000000bf40000000000000000000000000000000000000000000000000077001fe000000000000000000000000000000000000000000000000000000000ff00000000000000000000000000000000000000000000000000000000000000770005fa00000000000000000", "avr32": "00000000000000000000000000000000000000077000000000bf40000000000000000000000000000000000000000000000000077001fe000000000000000000000000000000000000000000000000000000000770005fa00000000000000000000000000000000000000000000000000000000770005fa00000000000000000"}}}}
+{"scenario": "arc_random_2", "step": 84, "category": "value", "detail": {"cmd": "arc_leds", "diff": {"levels": {"native": "00000000000000000000000000000000000000077000000000bf40000000000000000000000000000000000000000000000000077001fe000000000000000000000000000000000000000000000000000000000ff00000000000000000000000000000000000000000000000000000000000000770005fa00000000000000000", "avr32": "00000000000000000000000000000000000000077000000000bf40000000000000000000000000000000000000000000000000077000000007f8000000000000000000000000000000000000000000000000000ff00000000000000000000000000000000000000000000000000000000000000770005fa00000000000000000"}}}}
+{"scenario": "arc_random_2", "step": 122, "category": "value", "detail": {"field": "cv", "native": [1920, 1376, 0, 816], "avr32": [1920, 1428, 0, 816]}}
+{"scenario": "arc_random_2", "step": 138, "category": "value", "detail": {"field": "log", "count": [142, 154], "first_diff_at": 38, "native": [["cv", 2, 400, null, null], ["cv", 1, 350, null, null], ["cv", 2, 320, null, null], ["cv", 1, 280, null, null], ["cv", 2, 240, null, null], ["cv", 1, 210, null, null]], "avr32": [["cv", 0, 80, null, null], ["cv", 0, 160, null, null], ["cv", 0, 240, null, null], ["cv", 0, 320, null, null], ["cv", 0, 400, null, null], ["cv", 0, 480, null, null]]}}
+{"scenario": "arc_random_3", "step": 5, "category": "timing", "detail": {"field": "t", "native": 204, "avr32": 200}}
+{"scenario": "arc_random_3", "step": 14, "category": "value", "detail": {"field": "cv", "native": [0, 0, 0, 0], "avr32": [0, 400, 0, 0]}}
+{"scenario": "arc_random_3", "step": 21, "category": "value", "detail": {"cmd": "arc_leds", "diff": {"levels": {"native": "000000000000000000000000000000000000000000005fa00000000000000000000000000000000000000000000000000000000000005fa00000000000000000000000000000000000000000000000000000000ff00000000000000000000000000000000000000000000000000000000000000ff00000000000000000000000", "avr32": "000000000000000000000000000000000000000000005fa00000000000000000000000000000000000000000000000000000000000005fa00000000000000000000000000000000000000000000000000000000000005fa00000000000000000000000000000000000000000000000000000000ff00000000000000000000000"}}}}
+{"scenario": "arc_random_3", "step": 22, "category": "value", "detail": {"field": "cv", "native": [480, 480, 0, 0], "avr32": [480, 480, 400, 0]}}
+{"scenario": "arc_random_3", "step": 49, "category": "value", "detail": {"field": "cv", "native": [0, 0, 0, 0], "avr32": [480, 0, 0, 0]}}
+{"scenario": "arc_random_3", "step": 52, "category": "value", "detail": {"cmd": "arc_leds", "diff": {"levels": {"native": "000000000000000000000000000000000000000ff00000000000000000000000000000000000000000000000000000000000000ff00000000000000000000000000000000000000000000000000000000000000ff00000000000000000000000000000000000000000000000000000000000000ff00000000000000000000000", "avr32": "000000000000000000000000000000000000000000005fa00000000000000000000000000000000000000000000000000000000ff00000000000000000000000000000000000000000000000000000000000000ff00000000000000000000000000000000000000000000000000000000000000ff00000000000000000000000"}}}}
+{"scenario": "arc_random_3", "step": 134, "category": "value", "detail": {"field": "cv", "native": [468, 84, 0, 1012], "avr32": [492, 84, 0, 1012]}}
+{"scenario": "arc_random_3", "step": 137, "category": "value", "detail": {"field": "log", "count": [156, 161], "first_diff_at": 25, "native": [["cv", 2, 480, null, null], ["cv", 2, 400, null, null], ["cv", 0, 400, null, null], ["cv", 1, 400, null, null], ["cv", 2, 320, null, null], ["cv", 0, 320, null, null]], "avr32": [["cv", 2, 413, null, null], ["cv", 2, 426, null, null], ["cv", 2, 439, null, null], ["cv", 2, 453, null, null], ["cv", 2, 466, null, null], ["cv", 2, 480, null, null]]}}
+{"scenario": "mp_random_0", "step": 5, "category": "timing", "detail": {"field": "t", "native": 204, "avr32": 200}}
+{"scenario": "mp_random_0", "step": 77, "category": "value", "detail": {"cmd": "grid_leds", "diff": {"levels": {"native": "2222620000000030222292000003000022226200000000032222620000000003000000000000000000000000000000000000000000000000c6440c4440444044", "avr32": "2226220000000030222652000003000022262200000000032226220000000003000000000000000000000000000000000000000000000000c4440c4440444044"}}}}
+{"scenario": "mp_random_1", "step": 5, "category": "timing", "detail": {"field": "t", "native": 204, "avr32": 200}}
+{"scenario": "mp_random_1", "step": 47, "category": "value", "detail": {"cmd": "grid_leds", "diff": {"levels": {"native": "6222220000000000622222000000000062222200000000006222220030000000000000000000000000000000000000000000000000000000c4440c4440444044", "avr32": "2222260000000000222226000000000022222600000000002222260030000000000000000000000000000000000000000000000000000000c4440c4440444044"}}}}
+{"scenario": "mp_random_2", "step": 5, "category": "timing", "detail": {"field": "t", "native": 204, "avr32": 200}}
+{"scenario": "mp_random_2", "step": 16, "category": "value", "detail": {"cmd": "grid_leds", "diff": {"levels": {"native": "2226220000000000222622000000000022262200000000002226220000000000000000000000000000000000000000000000000000000000c4440c4440444044", "avr32": "6222220000000000622222000000000062222200000000006222220000000000000000000000000000000000000000000000000000000000c4440c4440444044"}}}}
+{"scenario": "mp_random_2", "step": 18, "category": "value", "detail": {"cmd": "grid_leds", "diff": {"levels": {"native": "2226220000000000222622000000000022262200000000002226220000000000000000000000000000000000000000000000000000000000c4440c4440444044", "avr32": "6222220000000000622222000000000062222200000000006222220000000000000000000000000000000000000000000000000000000000c4440c4440444044"}}}}
+{"scenario": "mp_random_2", "step": 27, "category": "value", "detail": {"cmd": "grid_leds", "diff": {"levels": {"native": "6222220000000000622222000000000062522200000000306222220000000000000000000000000000000000000000000000000000000000c4440c4440444044", "avr32": "2622220000000000262222000000000026522200000000302622220000000000000000000000000000000000000000000000000000000000c4440c4440444044"}}}}
+{"scenario": "mp_random_2", "step": 29, "category": "value", "detail": {"cmd": "grid_leds", "diff": {"levels": {"native": "2622220000000000262222000000000026522200000000302622220000000000000000000000000000000000000000000000000000000000c4440c4440444044", "avr32": "2262220000000000226222000000000022922200000000302262220000000000000000000000000000000000000000000000000000000000c4640c4440444044"}}}}
+{"scenario": "mp_random_2", "step": 31, "category": "value", "detail": {"cmd": "grid_leds", "diff": {"levels": {"native": "2622220000000000262222000000000026522200000000302622220000000000000000000000000000000000000000000000000000000000c4440c4440444044", "avr32": "2262220000000000226222000000000022922200000000302262220000000000000000000000000000000000000000000000000000000000c4440c4440444044"}}}}
+{"scenario": "mp_random_2", "step": 40, "category": "value", "detail": {"cmd": "grid_leds", "diff": {"levels": {"native": "2262220000030000226222000000000022922200000000302262220000000000000000000000000000000000000000000000000000000000c4440c4440444044", "avr32": "2226220000030000222622000000000022562200000000302226220000000000000000000000000000000000000000000000000000000000c4440c4440444044"}}}}
+{"scenario": "mp_random_2", "step": 42, "category": "value", "detail": {"cmd": "grid_leds", "diff": {"levels": {"native": "2226220000030000222622000000000022562200000000302226220000000000000000000000000000000000000000000000000000000000c4440c4440444044", "avr32": "2222620000030000222262000000000022526200000000302222620000000000000000000000000000000000000000000000000000000000c4440c4440444044"}}}}
+{"scenario": "mp_random_2", "step": 47, "category": "value", "detail": {"cmd": "grid_leds", "diff": {"levels": {"native": "2226220000030000222622000000000022562200000000302226220000000000000000000000000000000000000000000000000000000000c4440c4440444044", "avr32": "2222620000030000222262000000000022526200000000302222620000000000000000000000000000000000000000000000000000000000c4440c4440444044"}}}}
+{"scenario": "mp_random_2", "step": 166, "category": "timing", "detail": {"field": "log", "entry": ["tr", 2, 1, null, null], "native_t": 764, "avr32_t": 645, "entries": 28}}
+{"scenario": "es_random_0", "step": 5, "category": "timing", "detail": {"field": "t", "native": 204, "avr32": 200}}
+{"scenario": "es_random_1", "step": 5, "category": "timing", "detail": {"field": "t", "native": 204, "avr32": 200}}
+{"scenario": "es_random_1", "step": 155, "category": "value", "detail": {"cmd": "grid_leds", "diff": {"levels": {"native": "4444222248000000444422224080000044442222408000004444222240800000000000084800000028222222480000002222222290000000c4440444404400c4", "avr32": "4444222248000000444422224080000044442222408000004444222240800000000000084800000028222222480000002222222280000000c4440444404400c4"}}}}
+{"scenario": "es_random_2", "step": 5, "category": "timing", "detail": {"field": "t", "native": 204, "avr32": 200}}
+{"scenario": "es_random_2", "step": 27, "category": "value", "detail": {"cmd": "grid_leds", "diff": {"levels": {"native": "2226220000000030222622000000000022262200000000002226220000000000000000000000000000000000000000000000000000000000c4440c4440444044", "avr32": "2262220000000030226222000000000022622200000000002262220000000000000000000000000000000000000000000000000000000000c4440c4440444044"}}}}
+{"scenario": "es_random_2", "step": 135, "category": "value", "detail": {"cmd": "grid_leds", "diff": {"levels": {"native": "2222280000000000673333000303030300000000000000000000000000000000000000000000000000000000000000000000000000000000c444044c40444044", "avr32": "2222280000000000637333000303030300000000000000000000000000000000000000000000000000000000000000000000000000000000c444044c40444044"}}}}
+{"scenario": "kria_ext_clock_jitter", "step": 5, "category": "timing", "detail": {"field": "t", "native": 204, "avr32": 200}}
+{"scenario": "ii_kria_cmds", "step": 5, "category": "timing", "detail": {"field": "t", "native": 204, "avr32": 200}}
+{"scenario": "ii_kria_cmds", "step": 7, "category": "timing", "detail": {"field": "t", "native": 204, "avr32": 200}}
+{"scenario": "ii_kria_cmds", "step": 11, "category": "timing", "detail": {"field": "t", "native": 224, "avr32": 220}}
+{"scenario": "ii_kria_cmds", "step": 12, "category": "value", "detail": {"cmd": "ii_write", "diff": {"handled": {"native": true, "avr32": false}}}}
+{"scenario": "ii_kria_cmds", "step": 14, "category": "value", "detail": {"cmd": "ii_read", "diff": {"data": {"native": "1b1b", "avr32": ""}, "handled": {"native": true, "avr32": false}}}}
+{"scenario": "ii_kria_cmds", "step": 15, "category": "timing", "detail": {"field": "t", "native": 244, "avr32": 220}}
+{"scenario": "ii_kria_cmds", "step": 16, "category": "value", "detail": {"cmd": "ii_write", "diff": {"handled": {"native": true, "avr32": false}}}}
+{"scenario": "ii_kria_cmds", "step": 18, "category": "value", "detail": {"cmd": "ii_read", "diff": {"data": {"native": "1b1b", "avr32": ""}, "handled": {"native": true, "avr32": false}}}}
+{"scenario": "ii_kria_cmds", "step": 19, "category": "timing", "detail": {"field": "t", "native": 264, "avr32": 220}}
+{"scenario": "ii_kria_cmds", "step": 20, "category": "value", "detail": {"cmd": "ii_write", "diff": {"handled": {"native": true, "avr32": false}}}}
+{"scenario": "ii_kria_cmds", "step": 22, "category": "value", "detail": {"cmd": "ii_read", "diff": {"data": {"native": "1b1b", "avr32": ""}, "handled": {"native": true, "avr32": false}}}}
+{"scenario": "ii_kria_cmds", "step": 23, "category": "timing", "detail": {"field": "t", "native": 284, "avr32": 220}}
+{"scenario": "ii_kria_cmds", "step": 24, "category": "value", "detail": {"cmd": "ii_write", "diff": {"handled": {"native": true, "avr32": false}}}}
+{"scenario": "ii_kria_cmds", "step": 26, "category": "value", "detail": {"cmd": "ii_read", "diff": {"data": {"native": "1b1b", "avr32": ""}, "handled": {"native": true, "avr32": false}}}}
+{"scenario": "ii_kria_cmds", "step": 27, "category": "timing", "detail": {"field": "t", "native": 304, "avr32": 220}}
+{"scenario": "ii_kria_cmds", "step": 28, "category": "value", "detail": {"cmd": "ii_write", "diff": {"handled": {"native": true, "avr32": false}}}}
+{"scenario": "ii_kria_cmds", "step": 30, "category": "value", "detail": {"cmd": "ii_read", "diff": {"data": {"native": "1b1b", "avr32": ""}, "handled": {"native": true, "avr32": false}}}}
+{"scenario": "ii_kria_cmds", "step": 31, "category": "timing", "detail": {"field": "t", "native": 324, "avr32": 220}}
+{"scenario": "ii_kria_cmds", "step": 32, "category": "value", "detail": {"cmd": "ii_write", "diff": {"handled": {"native": true, "avr32": false}}}}
+{"scenario": "ii_kria_cmds", "step": 34, "category": "value", "detail": {"cmd": "ii_read", "diff": {"data": {"native": "1b1b", "avr32": ""}, "handled": {"native": true, "avr32": false}}}}
+{"scenario": "ii_kria_cmds", "step": 35, "category": "timing", "detail": {"field": "t", "native": 344, "avr32": 220}}
+{"scenario": "ii_kria_cmds", "step": 36, "category": "value", "detail": {"cmd": "ii_write", "diff": {"handled": {"native": true, "avr32": false}}}}
+{"scenario": "ii_kria_cmds", "step": 38, "category": "value", "detail": {"cmd": "ii_read", "diff": {"data": {"native": "1b1b", "avr32": ""}, "handled": {"native": true, "avr32": false}}}}
+{"scenario": "ii_kria_cmds", "step": 39, "category": "timing", "detail": {"field": "t", "native": 364, "avr32": 220}}
+{"scenario": "ii_kria_cmds", "step": 40, "category": "value", "detail": {"cmd": "ii_write", "diff": {"handled": {"native": true, "avr32": false}}}}
+{"scenario": "ii_kria_cmds", "step": 42, "category": "value", "detail": {"cmd": "ii_read", "diff": {"data": {"native": "1b1b", "avr32": ""}, "handled": {"native": true, "avr32": false}}}}
+{"scenario": "ii_kria_cmds", "step": 43, "category": "timing", "detail": {"field": "t", "native": 384, "avr32": 220}}
+{"scenario": "ii_kria_cmds", "step": 44, "category": "value", "detail": {"cmd": "ii_write", "diff": {"handled": {"native": true, "avr32": false}}}}
+{"scenario": "ii_kria_cmds", "step": 46, "category": "value", "detail": {"cmd": "ii_read", "diff": {"data": {"native": "1b1b", "avr32": ""}, "handled": {"native": true, "avr32": false}}}}
+{"scenario": "ii_kria_cmds", "step": 47, "category": "timing", "detail": {"field": "t", "native": 404, "avr32": 220}}
+{"scenario": "ii_kria_cmds", "step": 48, "category": "value", "detail": {"cmd": "ii_write", "diff": {"handled": {"native": true, "avr32": false}}}}
+{"scenario": "ii_kria_cmds", "step": 50, "category": "value", "detail": {"cmd": "ii_read", "diff": {"data": {"native": "001b", "avr32": ""}, "handled": {"native": true, "avr32": false}}}}
+{"scenario": "ii_kria_cmds", "step": 51, "category": "timing", "detail": {"field": "t", "native": 424, "avr32": 220}}
+{"scenario": "ii_kria_cmds", "step": 52, "category": "value", "detail": {"cmd": "ii_write", "diff": {"handled": {"native": true, "avr32": false}}}}
+{"scenario": "ii_kria_cmds", "step": 54, "category": "value", "detail": {"cmd": "ii_read", "diff": {"data": {"native": "001b", "avr32": ""}, "handled": {"native": true, "avr32": false}}}}
+{"scenario": "ii_kria_cmds", "step": 55, "category": "timing", "detail": {"field": "t", "native": 444, "avr32": 220}}
+{"scenario": "ii_kria_cmds", "step": 56, "category": "value", "detail": {"cmd": "ii_write", "diff": {"handled": {"native": true, "avr32": false}}}}
+{"scenario": "ii_kria_cmds", "step": 58, "category": "value", "detail": {"cmd": "ii_read", "diff": {"data": {"native": "001b", "avr32": ""}, "handled": {"native": true, "avr32": false}}}}
+{"scenario": "ii_kria_cmds", "step": 59, "category": "timing", "detail": {"field": "t", "native": 464, "avr32": 220}}
+{"scenario": "ii_kria_cmds", "step": 60, "category": "value", "detail": {"cmd": "ii_write", "diff": {"handled": {"native": true, "avr32": false}}}}
+{"scenario": "ii_kria_cmds", "step": 62, "category": "value", "detail": {"cmd": "ii_read", "diff": {"data": {"native": "0100", "avr32": ""}, "handled": {"native": true, "avr32": false}}}}
+{"scenario": "ii_kria_cmds", "step": 63, "category": "timing", "detail": {"field": "t", "native": 484, "avr32": 220}}
+{"scenario": "ii_kria_cmds", "step": 64, "category": "value", "detail": {"cmd": "ii_write", "diff": {"handled": {"native": true, "avr32": false}}}}
+{"scenario": "ii_kria_cmds", "step": 66, "category": "value", "detail": {"cmd": "ii_read", "diff": {"data": {"native": "0f1b", "avr32": ""}, "handled": {"native": true, "avr32": false}}}}
+{"scenario": "ii_kria_cmds", "step": 67, "category": "timing", "detail": {"field": "t", "native": 504, "avr32": 220}}
+{"scenario": "ii_kria_cmds", "step": 69, "category": "timing", "detail": {"field": "t", "native": 1004, "avr32": 220}}
+{"scenario": "ii_kria_cmds", "step": 71, "category": "value", "detail": {"cmd": "grid_leds", "diff": {"levels": {"native": "622222000000000062222200000000006222220000000000622222000000000000000000000000000000000000000000000000000000000084440c4440444044", "avr32": "2622220000000000262222000000000026222200000000002622220000000000000000000000000000000000000000000000000000000000c4440c4440444044"}}}}
+{"scenario": "ii_mp_cmds", "step": 5, "category": "timing", "detail": {"field": "t", "native": 204, "avr32": 200}}
+{"scenario": "ii_mp_cmds", "step": 16, "category": "value", "detail": {"cmd": "ii_write", "diff": {"handled": {"native": true, "avr32": false}}}}
+{"scenario": "ii_mp_cmds", "step": 18, "category": "value", "detail": {"cmd": "ii_read", "diff": {"data": {"native": "1b1b", "avr32": ""}, "handled": {"native": true, "avr32": false}}}}
+{"scenario": "ii_mp_cmds", "step": 19, "category": "timing", "detail": {"field": "t", "native": 444, "avr32": 421}}
+{"scenario": "ii_mp_cmds", "step": 20, "category": "value", "detail": {"cmd": "ii_write", "diff": {"handled": {"native": true, "avr32": false}}}}
+{"scenario": "ii_mp_cmds", "step": 22, "category": "value", "detail": {"cmd": "ii_read", "diff": {"data": {"native": "1b1b", "avr32": ""}, "handled": {"native": true, "avr32": false}}}}
+{"scenario": "ii_mp_cmds", "step": 23, "category": "timing", "detail": {"field": "t", "native": 464, "avr32": 421}}
+{"scenario": "ii_mp_cmds", "step": 24, "category": "value", "detail": {"cmd": "ii_write", "diff": {"handled": {"native": true, "avr32": false}}}}
+{"scenario": "ii_mp_cmds", "step": 26, "category": "value", "detail": {"cmd": "ii_read", "diff": {"data": {"native": "1b1b", "avr32": ""}, "handled": {"native": true, "avr32": false}}}}
+{"scenario": "ii_mp_cmds", "step": 27, "category": "timing", "detail": {"field": "t", "native": 484, "avr32": 421}}
+{"scenario": "ii_mp_cmds", "step": 28, "category": "value", "detail": {"cmd": "ii_write", "diff": {"handled": {"native": true, "avr32": false}}}}
+{"scenario": "ii_mp_cmds", "step": 30, "category": "value", "detail": {"cmd": "ii_read", "diff": {"data": {"native": "1b1b", "avr32": ""}, "handled": {"native": true, "avr32": false}}}}
+{"scenario": "ii_mp_cmds", "step": 31, "category": "timing", "detail": {"field": "t", "native": 504, "avr32": 421}}
+{"scenario": "ii_mp_cmds", "step": 32, "category": "value", "detail": {"cmd": "ii_write", "diff": {"handled": {"native": true, "avr32": false}}}}
+{"scenario": "ii_mp_cmds", "step": 34, "category": "value", "detail": {"cmd": "ii_read", "diff": {"data": {"native": "1b1b", "avr32": ""}, "handled": {"native": true, "avr32": false}}}}
+{"scenario": "ii_mp_cmds", "step": 35, "category": "timing", "detail": {"field": "t", "native": 524, "avr32": 421}}
+{"scenario": "ii_mp_cmds", "step": 36, "category": "value", "detail": {"cmd": "ii_write", "diff": {"handled": {"native": true, "avr32": false}}}}
+{"scenario": "ii_mp_cmds", "step": 38, "category": "value", "detail": {"cmd": "ii_read", "diff": {"data": {"native": "1b1b", "avr32": ""}, "handled": {"native": true, "avr32": false}}}}
+{"scenario": "ii_mp_cmds", "step": 39, "category": "timing", "detail": {"field": "t", "native": 544, "avr32": 421}}
+{"scenario": "ii_mp_cmds", "step": 40, "category": "value", "detail": {"cmd": "ii_write", "diff": {"handled": {"native": true, "avr32": false}}}}
+{"scenario": "ii_mp_cmds", "step": 42, "category": "value", "detail": {"cmd": "ii_read", "diff": {"data": {"native": "1b1b", "avr32": ""}, "handled": {"native": true, "avr32": false}}}}
+{"scenario": "ii_mp_cmds", "step": 43, "category": "timing", "detail": {"field": "t", "native": 564, "avr32": 421}}
+{"scenario": "ii_mp_cmds", "step": 44, "category": "value", "detail": {"cmd": "ii_write", "diff": {"handled": {"native": true, "avr32": false}}}}
+{"scenario": "ii_mp_cmds", "step": 46, "category": "value", "detail": {"cmd": "ii_read", "diff": {"data": {"native": "1b1b", "avr32": ""}, "handled": {"native": true, "avr32": false}}}}
+{"scenario": "ii_mp_cmds", "step": 47, "category": "timing", "detail": {"field": "t", "native": 584, "avr32": 421}}
+{"scenario": "ii_mp_cmds", "step": 48, "category": "value", "detail": {"cmd": "ii_write", "diff": {"handled": {"native": true, "avr32": false}}}}
+{"scenario": "ii_mp_cmds", "step": 50, "category": "value", "detail": {"cmd": "ii_read", "diff": {"data": {"native": "1b1b", "avr32": ""}, "handled": {"native": true, "avr32": false}}}}
+{"scenario": "ii_mp_cmds", "step": 51, "category": "timing", "detail": {"field": "t", "native": 604, "avr32": 421}}
+{"scenario": "ii_mp_cmds", "step": 52, "category": "value", "detail": {"cmd": "ii_write", "diff": {"handled": {"native": true, "avr32": false}}}}
+{"scenario": "ii_mp_cmds", "step": 54, "category": "value", "detail": {"cmd": "ii_read", "diff": {"data": {"native": "001b", "avr32": ""}, "handled": {"native": true, "avr32": false}}}}
+{"scenario": "ii_mp_cmds", "step": 55, "category": "timing", "detail": {"field": "t", "native": 624, "avr32": 421}}
+{"scenario": "ii_mp_cmds", "step": 56, "category": "value", "detail": {"cmd": "ii_write", "diff": {"handled": {"native": true, "avr32": false}}}}
+{"scenario": "ii_mp_cmds", "step": 58, "category": "value", "detail": {"cmd": "ii_read", "diff": {"data": {"native": "001b", "avr32": ""}, "handled": {"native": true, "avr32": false}}}}
+{"scenario": "ii_mp_cmds", "step": 59, "category": "timing", "detail": {"field": "t", "native": 644, "avr32": 421}}
+{"scenario": "ii_mp_cmds", "step": 60, "category": "value", "detail": {"cmd": "ii_write", "diff": {"handled": {"native": true, "avr32": false}}}}
+{"scenario": "ii_mp_cmds", "step": 62, "category": "value", "detail": {"cmd": "ii_read", "diff": {"data": {"native": "001b", "avr32": ""}, "handled": {"native": true, "avr32": false}}}}
+{"scenario": "ii_mp_cmds", "step": 63, "category": "timing", "detail": {"field": "t", "native": 664, "avr32": 421}}
+{"scenario": "ii_mp_cmds", "step": 64, "category": "value", "detail": {"cmd": "ii_write", "diff": {"handled": {"native": true, "avr32": false}}}}
+{"scenario": "ii_mp_cmds", "step": 66, "category": "value", "detail": {"cmd": "ii_read", "diff": {"data": {"native": "0100", "avr32": ""}, "handled": {"native": true, "avr32": false}}}}
+{"scenario": "ii_mp_cmds", "step": 67, "category": "timing", "detail": {"field": "t", "native": 684, "avr32": 421}}
+{"scenario": "ii_mp_cmds", "step": 68, "category": "value", "detail": {"cmd": "ii_write", "diff": {"handled": {"native": true, "avr32": false}}}}
+{"scenario": "ii_mp_cmds", "step": 70, "category": "value", "detail": {"cmd": "ii_read", "diff": {"data": {"native": "001b", "avr32": ""}, "handled": {"native": true, "avr32": false}}}}
+{"scenario": "ii_mp_cmds", "step": 71, "category": "timing", "detail": {"field": "t", "native": 704, "avr32": 421}}
+{"scenario": "ii_mp_cmds", "step": 73, "category": "timing", "detail": {"field": "t", "native": 1204, "avr32": 421}}
+{"scenario": "ii_mp_cmds", "step": 75, "category": "value", "detail": {"cmd": "grid_leds", "diff": {"levels": {"native": "262222000000000026222200000000002622220000000000262222000000000000000000000000000000000000000000000000000000000084440c4440444044", "avr32": "2226220000000000222622000000000022262200000000002226220000000000000000000000000000000000000000000000000000000000c4440c4440444044"}}}}
+{"scenario": "ii_es_cmds", "step": 5, "category": "timing", "detail": {"field": "t", "native": 204, "avr32": 200}}
+{"scenario": "ii_es_cmds", "step": 20, "category": "value", "detail": {"cmd": "ii_write", "diff": {"handled": {"native": true, "avr32": false}}}}
+{"scenario": "ii_es_cmds", "step": 22, "category": "value", "detail": {"cmd": "ii_read", "diff": {"data": {"native": "1b1b", "avr32": ""}, "handled": {"native": true, "avr32": false}}}}
+{"scenario": "ii_es_cmds", "step": 23, "category": "timing", "detail": {"field": "t", "native": 644, "avr32": 621}}
+{"scenario": "ii_es_cmds", "step": 24, "category": "value", "detail": {"cmd": "ii_write", "diff": {"handled": {"native": true, "avr32": false}}}}
+{"scenario": "ii_es_cmds", "step": 26, "category": "value", "detail": {"cmd": "ii_read", "diff": {"data": {"native": "1b1b", "avr32": ""}, "handled": {"native": true, "avr32": false}}}}
+{"scenario": "ii_es_cmds", "step": 27, "category": "timing", "detail": {"field": "t", "native": 664, "avr32": 621}}
+{"scenario": "ii_es_cmds", "step": 28, "category": "value", "detail": {"cmd": "ii_write", "diff": {"handled": {"native": true, "avr32": false}}}}
+{"scenario": "ii_es_cmds", "step": 30, "category": "value", "detail": {"cmd": "ii_read", "diff": {"data": {"native": "1b1b", "avr32": ""}, "handled": {"native": true, "avr32": false}}}}
+{"scenario": "ii_es_cmds", "step": 31, "category": "timing", "detail": {"field": "t", "native": 684, "avr32": 621}}
+{"scenario": "ii_es_cmds", "step": 32, "category": "value", "detail": {"cmd": "ii_write", "diff": {"handled": {"native": true, "avr32": false}}}}
+{"scenario": "ii_es_cmds", "step": 34, "category": "value", "detail": {"cmd": "ii_read", "diff": {"data": {"native": "1b1b", "avr32": ""}, "handled": {"native": true, "avr32": false}}}}
+{"scenario": "ii_es_cmds", "step": 35, "category": "timing", "detail": {"field": "t", "native": 704, "avr32": 621}}
+{"scenario": "ii_es_cmds", "step": 36, "category": "value", "detail": {"cmd": "ii_write", "diff": {"handled": {"native": true, "avr32": false}}}}
+{"scenario": "ii_es_cmds", "step": 38, "category": "value", "detail": {"cmd": "ii_read", "diff": {"data": {"native": "1b1b", "avr32": ""}, "handled": {"native": true, "avr32": false}}}}
+{"scenario": "ii_es_cmds", "step": 39, "category": "timing", "detail": {"field": "t", "native": 724, "avr32": 621}}
+{"scenario": "ii_es_cmds", "step": 40, "category": "value", "detail": {"cmd": "ii_write", "diff": {"handled": {"native": true, "avr32": false}}}}
+{"scenario": "ii_es_cmds", "step": 42, "category": "value", "detail": {"cmd": "ii_read", "diff": {"data": {"native": "1b1b", "avr32": ""}, "handled": {"native": true, "avr32": false}}}}
+{"scenario": "ii_es_cmds", "step": 43, "category": "timing", "detail": {"field": "t", "native": 744, "avr32": 621}}
+{"scenario": "ii_es_cmds", "step": 44, "category": "value", "detail": {"cmd": "ii_write", "diff": {"handled": {"native": true, "avr32": false}}}}
+{"scenario": "ii_es_cmds", "step": 46, "category": "value", "detail": {"cmd": "ii_read", "diff": {"data": {"native": "1b1b", "avr32": ""}, "handled": {"native": true, "avr32": false}}}}
+{"scenario": "ii_es_cmds", "step": 47, "category": "timing", "detail": {"field": "t", "native": 764, "avr32": 621}}
+{"scenario": "ii_es_cmds", "step": 48, "category": "value", "detail": {"cmd": "ii_write", "diff": {"handled": {"native": true, "avr32": false}}}}
+{"scenario": "ii_es_cmds", "step": 50, "category": "value", "detail": {"cmd": "ii_read", "diff": {"data": {"native": "1b1b", "avr32": ""}, "handled": {"native": true, "avr32": false}}}}
+{"scenario": "ii_es_cmds", "step": 51, "category": "timing", "detail": {"field": "t", "native": 784, "avr32": 621}}
+{"scenario": "ii_es_cmds", "step": 52, "category": "value", "detail": {"cmd": "ii_write", "diff": {"handled": {"native": true, "avr32": false}}}}
+{"scenario": "ii_es_cmds", "step": 54, "category": "value", "detail": {"cmd": "ii_read", "diff": {"data": {"native": "1b1b", "avr32": ""}, "handled": {"native": true, "avr32": false}}}}
+{"scenario": "ii_es_cmds", "step": 55, "category": "timing", "detail": {"field": "t", "native": 804, "avr32": 621}}
+{"scenario": "ii_es_cmds", "step": 56, "category": "value", "detail": {"cmd": "ii_write", "diff": {"handled": {"native": true, "avr32": false}}}}
+{"scenario": "ii_es_cmds", "step": 58, "category": "value", "detail": {"cmd": "ii_read", "diff": {"data": {"native": "001b", "avr32": ""}, "handled": {"native": true, "avr32": false}}}}
+{"scenario": "ii_es_cmds", "step": 59, "category": "timing", "detail": {"field": "t", "native": 824, "avr32": 621}}
+{"scenario": "ii_es_cmds", "step": 60, "category": "value", "detail": {"cmd": "ii_write", "diff": {"handled": {"native": true, "avr32": false}}}}
+{"scenario": "ii_es_cmds", "step": 62, "category": "value", "detail": {"cmd": "ii_read", "diff": {"data": {"native": "001b", "avr32": ""}, "handled": {"native": true, "avr32": false}}}}
+{"scenario": "ii_es_cmds", "step": 63, "category": "timing", "detail": {"field": "t", "native": 844, "avr32": 621}}
+{"scenario": "ii_es_cmds", "step": 64, "category": "value", "detail": {"cmd": "ii_write", "diff": {"handled": {"native": true, "avr32": false}}}}
+{"scenario": "ii_es_cmds", "step": 66, "category": "value", "detail": {"cmd": "ii_read", "diff": {"data": {"native": "001b", "avr32": ""}, "handled": {"native": true, "avr32": false}}}}
+{"scenario": "ii_es_cmds", "step": 67, "category": "timing", "detail": {"field": "t", "native": 864, "avr32": 621}}
+{"scenario": "ii_es_cmds", "step": 68, "category": "value", "detail": {"cmd": "ii_write", "diff": {"handled": {"native": true, "avr32": false}}}}
+{"scenario": "ii_es_cmds", "step": 70, "category": "value", "detail": {"cmd": "ii_read", "diff": {"data": {"native": "0100", "avr32": ""}, "handled": {"native": true, "avr32": false}}}}
+{"scenario": "ii_es_cmds", "step": 71, "category": "timing", "detail": {"field": "t", "native": 884, "avr32": 621}}
+{"scenario": "ii_es_cmds", "step": 72, "category": "value", "detail": {"cmd": "ii_write", "diff": {"handled": {"native": true, "avr32": false}}}}
+{"scenario": "ii_es_cmds", "step": 74, "category": "value", "detail": {"cmd": "ii_read", "diff": {"data": {"native": "0f1b", "avr32": ""}, "handled": {"native": true, "avr32": false}}}}
+{"scenario": "ii_es_cmds", "step": 75, "category": "timing", "detail": {"field": "t", "native": 904, "avr32": 621}}
+{"scenario": "ii_es_cmds", "step": 77, "category": "timing", "detail": {"field": "t", "native": 1404, "avr32": 621}}
+{"scenario": "ii_es_cmds", "step": 79, "category": "value", "detail": {"cmd": "grid_leds", "diff": {"levels": {"native": "622222000000000062222200000000006222220000000000622222000000000000000000000000000000000000000000000000000000000084440c4440444044", "avr32": "2222620000000000222262000000000022226200000000002222620000000000000000000000000000000000000000000000000000000000c4440c4440444044"}}}}
+{"scenario": "tt_ii_all_setters_getters", "step": 35, "category": "value", "detail": {"cmd": "ii_write", "diff": {"handled": {"native": true, "avr32": false}}}}
+{"scenario": "tt_ii_all_setters_getters", "step": 36, "category": "value", "detail": {"cmd": "ii_read", "diff": {"data": {"native": "1b1b", "avr32": ""}, "handled": {"native": true, "avr32": false}}}}
+{"scenario": "tt_ii_all_setters_getters", "step": 37, "category": "value", "detail": {"cmd": "ii_write", "diff": {"handled": {"native": true, "avr32": false}}}}
+{"scenario": "tt_ii_all_setters_getters", "step": 38, "category": "value", "detail": {"cmd": "ii_read", "diff": {"data": {"native": "1b1b", "avr32": ""}, "handled": {"native": true, "avr32": false}}}}
+{"scenario": "tt_ii_all_setters_getters", "step": 39, "category": "value", "detail": {"cmd": "ii_write", "diff": {"handled": {"native": true, "avr32": false}}}}
+{"scenario": "tt_ii_all_setters_getters", "step": 40, "category": "value", "detail": {"cmd": "ii_read", "diff": {"data": {"native": "00c8", "avr32": ""}, "handled": {"native": true, "avr32": false}}}}
+{"scenario": "tt_ii_all_setters_getters", "step": 41, "category": "value", "detail": {"cmd": "ii_write", "diff": {"handled": {"native": true, "avr32": false}}}}
+{"scenario": "tt_ii_all_setters_getters", "step": 42, "category": "value", "detail": {"cmd": "ii_read", "diff": {"data": {"native": "011b", "avr32": ""}, "handled": {"native": true, "avr32": false}}}}
+{"scenario": "tt_ii_all_setters_getters", "step": 43, "category": "value", "detail": {"cmd": "ii_write", "diff": {"handled": {"native": true, "avr32": false}}}}
+{"scenario": "tt_ii_all_setters_getters", "step": 44, "category": "value", "detail": {"cmd": "ii_read", "diff": {"data": {"native": "0400", "avr32": ""}, "handled": {"native": true, "avr32": false}}}}
+{"scenario": "tt_ii_all_setters_getters", "step": 45, "category": "value", "detail": {"cmd": "ii_write", "diff": {"handled": {"native": true, "avr32": false}}}}
+{"scenario": "tt_ii_all_setters_getters", "step": 46, "category": "value", "detail": {"cmd": "ii_read", "diff": {"data": {"native": "0000", "avr32": ""}, "handled": {"native": true, "avr32": false}}}}
+{"scenario": "tt_ii_all_setters_getters", "step": 47, "category": "value", "detail": {"cmd": "ii_write", "diff": {"handled": {"native": true, "avr32": false}}}}
+{"scenario": "tt_ii_all_setters_getters", "step": 48, "category": "value", "detail": {"cmd": "ii_read", "diff": {"data": {"native": "0000", "avr32": ""}, "handled": {"native": true, "avr32": false}}}}
+{"scenario": "tt_ii_all_setters_getters", "step": 49, "category": "value", "detail": {"cmd": "ii_write", "diff": {"handled": {"native": true, "avr32": false}}}}
+{"scenario": "tt_ii_all_setters_getters", "step": 50, "category": "value", "detail": {"cmd": "ii_read", "diff": {"data": {"native": "1b1b", "avr32": ""}, "handled": {"native": true, "avr32": false}}}}
+{"scenario": "tt_ii_all_setters_getters", "step": 52, "category": "timing", "detail": {"field": "t", "native": 1200, "avr32": 401}}

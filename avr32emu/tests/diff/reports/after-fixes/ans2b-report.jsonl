@@ -1,0 +1,3 @@
+{"scenario": "kria_mods_held", "step": 27, "category": "error", "detail": {"cmd": "advance 21", "native": {"ok": false, "error": "crash"}, "avr32": {"ok": true}}}
+{"scenario": "kria_mods_held", "step": 27, "category": "crash", "detail": {"cmd": "advance 21", "native": {"ok": false, "error": "crash"}, "avr32": {"ok": true}}}
+{"scenario": "levels_cycles_detail", "step": 41, "category": "timing", "detail": {"field": "log", "entry": ["cv", 2, 400, null, null], "native_t": 1053, "avr32_t": 1085, "entries": 70}}

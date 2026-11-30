@@ -1,0 +1,62 @@
+ops_ansible                  522 steps  169.3s  {'value': 1}
+ops_calibration               63 steps   25.9s  clean
+ops_controlflow              161 steps   45.2s  clean
+ops_random_controlflow        13 steps    6.3s  clean
+ops_crow                     131 steps   54.4s  clean
+ops_delay                     42 steps   18.3s  clean
+ops_disting                  608 steps  211.8s  clean
+ops_earthsea                  77 steps   29.1s  clean
+ops_er301                     70 steps   29.7s  clean
+ops_fader                     42 steps   20.3s  clean
+ops_grid                     578 steps  215.3s  clean
+ops_hardware                 175 steps   51.7s  {'timing': 1}
+ops_i2c                      167 steps   54.9s  clean
+ops_i2c2midi                 812 steps  327.1s  {'timing': 1}
+ops_justfriends              178 steps   56.7s  clean
+ops_maths                    337 steps   99.5s  clean
+ops_matrixarchate            143 steps   50.7s  clean
+ops_meadowphysics             28 steps   10.9s  clean
+ops_metronome                 53 steps   12.6s  clean
+ops_midi_in                  208 steps   49.6s  clean
+ops_orca                     119 steps   39.0s  clean
+ops_patterns                 430 steps  122.5s  clean
+ops_random_patterns           34 steps   10.9s  clean
+ops_pitch                    110 steps   32.6s  clean
+ops_queue                    248 steps   59.6s  clean
+ops_random_queue              19 steps    6.7s  clean
+ops_random                    80 steps   26.7s  clean
+ops_random_random            132 steps   37.7s  {'value': 7}
+ops_rhythm                    49 steps   17.4s  clean
+ops_stack                     36 steps    9.6s  clean
+ops_telex_i                  126 steps   49.8s  {'timing': 1}
+ops_telex_o                  574 steps  247.4s  clean
+ops_turtle                   210 steps   48.5s  clean
+ops_variables                261 steps   47.6s  {'value': 3}
+ops_whitewhale               105 steps   40.2s  clean
+ops_wslash                    35 steps   12.1s  clean
+ops_wslash_shared             16 steps    5.9s  clean
+ops_wslashdelay              119 steps   43.6s  clean
+ops_wslashsynth              119 steps   47.2s  clean
+ops_wslashtape               126 steps   49.9s  clean
+keys_global                  116 steps    8.1s  clean
+keys_live                    116 steps    7.9s  clean
+keys_edit_text               160 steps   10.7s  {'screen': 31}
+keys_edit_mode               100 steps    7.0s  clean
+keys_tracker                 250 steps   11.8s  clean
+keys_preset_read              48 steps    5.4s  clean
+keys_preset_write             52 steps    5.6s  {'screen': 5}
+keys_help                     60 steps    6.0s  {'screen': 6}
+random_scene_0                62 steps    5.8s  {'screen': 2}
+random_scene_1                62 steps    5.6s  {'screen': 2}
+random_scene_2                62 steps    6.0s  {'screen': 2}
+random_scene_3                62 steps    6.1s  {'screen': 2}
+random_scene_4                62 steps    5.8s  {'screen': 2}
+random_scene_5                62 steps    6.0s  {'screen': 2}
+random_scene_6                62 steps    6.2s  {'screen': 2}
+random_scene_7                62 steps    6.2s  {'screen': 2}
+random_scene_8                62 steps    5.9s  {'screen': 2}
+random_scene_9                62 steps    6.2s  {'screen': 2}
+stress_fast_metro              8 steps   12.7s  {'value': 3, 'screen': 1}
+stress_delays_storm            8 steps    8.3s  {'screen': 1}
+stress_slew_all               21 steps   13.3s  {'timing': 1}
+scenarios: 61 discrepancies: {'value': 14, 'timing': 4, 'screen': 64}

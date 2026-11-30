@@ -1,0 +1,33 @@
+tt_boot_screen                 7 steps    3.9s  {'screen': 1}
+tt_cv_tr_basic                20 steps    8.3s  {'timing': 1}
+tt_variables                  36 steps   11.0s  clean
+tt_math_ops                  177 steps   56.4s  clean
+tt_patterns                   72 steps   25.2s  {'value': 1}
+tt_tr_time_pulses             42 steps   15.8s  {'timing': 2}
+tt_cv_slew                    37 steps   14.6s  {'timing': 2}
+tt_delays                     21 steps   12.9s  {'timing': 1}
+tt_metro                      22 steps    6.4s  {'screen': 1}
+tt_scripts_triggers           53 steps    4.4s  {'screen': 1}
+tt_script_polarity_mutes      27 steps    5.7s  clean
+tt_in_param                   20 steps    6.0s  clean
+tt_ii_leader                  23 steps   10.7s  {'timing': 1}
+tt_scene_roundtrip            11 steps    4.0s  {'screen': 1}
+tt_edit_mode_keys             35 steps    5.7s  {'screen': 2}
+tt_line_editing               27 steps    6.5s  clean
+tt_help_and_history           27 steps    6.6s  clean
+tt_unknown_and_errors         37 steps   12.9s  clean
+tt_loops_ifs                  43 steps   27.5s  clean
+tt_long_run_metro              8 steps    8.0s  {'screen': 1, 'value': 4}
+tt_front_button               20 steps    5.3s  {'screen': 3}
+tt_scene_select_slots         10 steps    4.0s  clean
+tt_q_stack_ops                42 steps   14.7s  clean
+tt_cv_scales_notes            39 steps   19.8s  clean
+tt_random_ops_0               76 steps   33.6s  clean
+tt_random_ops_1               66 steps   31.4s  clean
+tt_random_ops_2               78 steps   34.2s  clean
+tt_random_ops_3               76 steps   33.0s  clean
+tt_random_ops_4               80 steps   33.0s  clean
+tt_random_ops_5               84 steps   36.9s  clean
+tt_random_ops_6               82 steps   35.4s  clean
+tt_random_ops_7               98 steps   42.0s  clean
+scenarios: 32 discrepancies: {'screen': 10, 'timing': 7, 'value': 5}
