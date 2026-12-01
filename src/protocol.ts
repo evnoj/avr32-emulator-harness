@@ -23,6 +23,13 @@ export const FIRMWARE_ELF: Record<ModuleName, string> = {
   ansible: "src/ansible.elf",
 };
 
+// how to build each module's firmware in the toolchain container: the command
+// from the worktree root, and the version file its makefile generates
+export const FIRMWARE_BUILD: Record<ModuleName, { make: string; gitVersion: string }> = {
+  teletype: { make: "make", gitVersion: "module/gitversion.c" },
+  ansible: { make: "cd src; make", gitVersion: "src/gitversion.c" },
+};
+
 export interface RpcRequest {
   id: number;
   method: string;

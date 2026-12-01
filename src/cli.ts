@@ -1,17 +1,17 @@
 // avr32-harness: command line interface to the monome module emulator harness.
 
 import { spawn } from "node:child_process";
-import { existsSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { basename, join, resolve } from "node:path";
 import { parseArgs } from "node:util";
 import { pathToFileURL } from "node:url";
 import { AnsibleSession } from "./ansible.ts";
 import { defaultBackend, detectModule, Harness } from "./harness.ts";
 import { formatPerf, runPerf, type PerfScenario } from "./perf.ts";
-import { BACKENDS, FIRMWARE_ELF, GUEST_LOG, type Backend, type ModuleName } from "./protocol.ts";
+import { BACKENDS, FIRMWARE_BUILD, FIRMWARE_ELF, GUEST_LOG, type Backend, type ModuleName } from "./protocol.ts";
 import type { Session } from "./session.ts";
 import { TeletypeSession } from "./teletype.ts";
-import { connectDaemon, gitRoot, hostSocket, stopDaemon, vmDestroy, vmDown, vmShell, vmStatus, vmUp } from "./vm.ts";
+import { connectDaemon, gitRoot, hostSocket, repoRoot, stopDaemon, vmDestroy, vmDown, vmShell, vmStatus, vmUp } from "./vm.ts";
 
 const USAGE = `usage: avr32-harness <command> [options]
 
@@ -167,8 +167,20 @@ async function buildVmStatus(vm: string): Promise<string> {
 async function buildFirmware(): Promise<string> {
   const root = await gitRoot(resolve((opts.worktree as string | undefined) ?? process.cwd()));
   const module = detectModule(root);
+  const build = FIRMWARE_BUILD[module];
   const vm = process.env.AVR32_BUILD_VM ?? "monome-build-fw";
-  const inner = module === "ansible" ? "cd src; make" : "make";
+  // In a linked worktree ".git" is a file, so the makefiles' ../.git/HEAD and
+  // ../.git/index prerequisites don't exist: --old-file lets make accept that.
+  // Mounting the main checkout at its own path (rather than /target) makes the
+  // absolute gitdir that file names resolve inside the container, so the
+  // version string still comes out right; the stale one is removed first
+  // because --old-file would otherwise keep it.
+  const main = await repoRoot(root);
+  const linked = main !== root;
+  const old = linked ? " -o ../.git/HEAD -o ../.git/index" : "";
+  const inner = build.make + old;
+  if (linked) rmSync(join(root, build.gitVersion), { force: true });
+  const mount = linked ? [`${main}:${main}`, "-w", root] : [`${root}:/target`];
   const status = await buildVmStatus(vm);
   if (status === "Missing")
     fail(`lima VM ${vm} not found; it provides the dewb/monome-build toolchain container (set AVR32_BUILD_VM to use another)`);
@@ -182,7 +194,7 @@ async function buildFirmware(): Promise<string> {
   log(`building ${module} firmware in ${root} (${vm})`);
   const child = spawn(
     "limactl",
-    ["shell", vm, "nerdctl", "run", "--rm", "-v", `${root}:/target`, "dewb/monome-build", inner],
+    ["shell", vm, "nerdctl", "run", "--rm", "-v", ...mount, "dewb/monome-build", inner],
     { stdio: "inherit" },
   );
   const code = await new Promise<number>((r) => child.on("close", (c) => r(c ?? 1)));
