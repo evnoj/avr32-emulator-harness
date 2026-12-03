@@ -34,6 +34,9 @@ HARNESS_IMAGE_SOURCES := $(HARNESS_DIR)/Containerfile $(HARNESS_DIR)/.containeri
 $(HARNESS_IMAGE_FILE): $(HARNESS_IMAGE_SOURCES)
 	@mkdir -p $(HARNESS_ARTIFACTS)
 	$(CONTAINER_TOOL) build --iidfile $@.tmp -f $(HARNESS_DIR)/Containerfile $(HARNESS_DIR)
+	@# a tag named after the id: the id is what identifies the image, but an
+	@# untagged image is fair game for "image prune"
+	@$(CONTAINER_TOOL) tag "$$(cat $@.tmp)" "avr32-harness:$$(cut -d: -f2 $@.tmp | cut -c1-12)"
 	@mv $@.tmp $@
 
 harness-image: $(HARNESS_IMAGE_FILE)

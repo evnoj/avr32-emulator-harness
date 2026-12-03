@@ -334,6 +334,8 @@ Gaps:
 - `$H status` shows the container for the artifact directory; `$H logs` its daemon
   log; `$H down` stops it.
 - "`.image` not found": run `make harness-image` (or your repo's build task).
+- The container tool says the image is unknown: it was removed after `.image` was
+  written. `make -B harness-image` builds it again.
 - "MODULE.native not found": build the artifact; the harness never does.
 - "speaks emulator protocol N": the native binary was built by another harness
   version; rebuild it with `make harness-native`.
