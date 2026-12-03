@@ -1,34 +1,29 @@
-// JSON-RPC protocol between the client library (host) and ttd (VM).
-// Newline-delimited JSON over a unix socket.
+// JSON-RPC protocol between the client library (host) and the daemon, which
+// runs in the harness container. Newline-delimited JSON over TCP.
 
-export const PROTOCOL_VERSION = 3;
+// bump when the RPC below changes
+export const PROTOCOL_VERSION = 4;
+// the emulators' stdin/stdout command protocol (EMU_PROTOCOL in emu/core/emu.h
+// and avr32emu/src/emu.h); the daemon refuses an emulator built against another
+export const EMU_PROTOCOL = 1;
 
-export const VM_NAME = process.env.AVR32_HARNESS_VM ?? "avr32-harness";
-export const GUEST_SOCKET = "/tmp/avr32-harness/ttd.sock";
-export const GUEST_LOG = "/tmp/avr32-harness/ttd.log";
+// inside the container
+export const DAEMON_PORT = 7000;
+export const ARTIFACTS_MOUNT = "/artifacts";
+export const AVR32EMU = "/opt/harness/bin/avr32emu";
 
 export type ModuleName = "teletype" | "ansible";
 export const MODULES: ModuleName[] = ["teletype", "ansible"];
 
-// native: the firmware compiled for Linux against mock hardware (emu/).
-// avr32: the firmware's own AVR32 ELF run by the instruction-level emulator
-// (avr32emu/); needs the ELF built in the worktree first.
+// native: the firmware compiled for Linux against mock hardware (a binary made
+// by the image's build-native). avr32: the firmware's own AVR32 ELF, run by the
+// instruction-level emulator. The daemon tells them apart by the artifact.
 export type Backend = "native" | "avr32";
 export const BACKENDS: Backend[] = ["native", "avr32"];
 export const DEFAULT_BACKEND: Backend = "native";
 
-// where each module's build puts its ELF, relative to the worktree
-export const FIRMWARE_ELF: Record<ModuleName, string> = {
-  teletype: "module/teletype.elf",
-  ansible: "src/ansible.elf",
-};
-
-// how to build each module's firmware in the toolchain container: the command
-// from the worktree root, and the version file its makefile generates
-export const FIRMWARE_BUILD: Record<ModuleName, { make: string; gitVersion: string }> = {
-  teletype: { make: "make", gitVersion: "module/gitversion.c" },
-  ansible: { make: "cd src; make", gitVersion: "src/gitversion.c" },
-};
+// conventional artifact names in an artifact directory: MODULE.native, MODULE.elf
+export const ARTIFACT_EXT: Record<Backend, string> = { native: "native", avr32: "elf" };
 
 export interface RpcRequest {
   id: number;
@@ -42,74 +37,74 @@ export interface RpcResponse {
   error?: { message: string; output?: string };
 }
 
-export interface PingResult {
+// the first request on a connection
+export interface HelloParams {
+  token: string;
+  protocol: number;
+}
+
+export interface HelloResult {
   protocol: number;
   pid: number;
-  source: string;
 }
 
-export interface BuildParams {
-  // firmware worktree
-  worktree: string;
-  module: ModuleName;
-  // the harness emu/ directory to build with (the client's own)
-  emuDir: string;
-  // the harness avr32emu/ directory (for the avr32 backend)
-  avr32Dir?: string;
-  backend?: Backend;
-  clean?: boolean;
-  // profile builds use a fixed version string so screens match across checkouts
-  profile?: boolean;
-}
-
-export interface BuildResult {
-  binary: string;
-  buildDir: string;
-  output: string;
-}
-
-export interface SessionCreateParams extends BuildParams {
-  // build before starting (default true)
-  build?: boolean;
+export interface InstanceCreateParams {
+  // the built firmware to run: a path relative to the artifact directory
+  artifact: string;
+  // a unique label to address the instance by, besides its id
+  name?: string;
+  // rack to join, by name or id (created if there is none by that name). A
+  // rack shares an i2c bus and a clock. Default: a new rack of its own.
+  rack?: string;
   // raw emulator commands to run before boot (e.g. teletype scene_load)
   setup?: string[];
-  // path (inside the VM) of a raw NVRAM image to boot from
+  // NVRAM image to boot from, base64
   nvram?: string;
   // ansible: preset JSON loaded into flash before boot
   preset?: string;
   boot?: boolean;
-  // run the emulator under callgrind; collect the report with session.profile
+  // native only: run under callgrind; collect the report with instance.profile
   profile?: boolean;
-  // join the rack of this session: a shared i2c bus and clock
-  link?: string;
 }
 
-export interface SessionInfo {
+export interface RackCreateParams {
+  name?: string;
+  // started together: all are booted before the bus connects them
+  instances: InstanceCreateParams[];
+}
+
+export interface InstanceInfo {
   id: string;
+  name?: string;
   module: ModuleName;
   backend: Backend;
-  worktree: string;
-  binary: string;
+  artifact: string;
   pid: number;
-  rack?: string;
+  rack: string;
   createdAt: string;
   lastUsedAt: string;
 }
 
-export interface SessionExecParams {
+export interface RackInfo {
+  id: string;
+  name?: string;
+  instances: string[];
+}
+
+export interface InstanceExecParams {
   id: string;
   commands: string[];
 }
 
 // one raw emulator response per command
-export type EmuResponse = { ok: boolean; error?: string } & Record<string, unknown>;
-
-export interface SessionExecResult {
-  results: EmuResponse[];
+export interface EmuResponse {
+  ok: boolean;
+  error?: string;
+  [key: string]: unknown;
 }
 
 export interface ProfileFunction {
-  // file relative to the worktree
+  // source file, relative to the firmware source root
   file: string;
   name: string;
   // instructions executed in the function and its callees (inclusive) or itself (self)
@@ -117,16 +112,11 @@ export interface ProfileFunction {
   self: number;
 }
 
-// Instruction counts (x86-64, deterministic) of firmware code, excluding the
-// emulator's mock hardware. A relative measure; not AVR32 cycles.
 export interface ProfileReport {
-  // everything until main() first waits for an event
+  // instructions executed by firmware code, split by when they ran
   boot: number;
-  // timer interrupt work after boot (CV slew/DAC, timer callbacks)
   interrupts: number;
-  // main loop work after boot (event handlers: scripts, keys, screen, grid...)
   events: number;
   total: number;
-  // after boot
   functions: ProfileFunction[];
 }

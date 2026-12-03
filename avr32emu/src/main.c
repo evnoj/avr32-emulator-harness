@@ -26,8 +26,41 @@ static void usage(void)
             "  -T N          start tracing at instruction N\n"
             "  -u            log unmapped bus accesses\n"
             "  -p            log peripheral register accesses\n"
-            "  -s MODULE     serve the harness command protocol on stdin (ansible|teletype)\n");
+            "  -s MODULE     serve the harness command protocol on stdin (ansible|teletype|auto)\n");
     exit(2);
+}
+
+/* Which firmware an ELF holds, from a symbol only that firmware defines. */
+static const char *detect_module(const char *path)
+{
+    static const struct { const char *sym, *module; } marks[] = {
+        { "tele_tick", "teletype" },
+        { "ansible_mode", "ansible" },
+    };
+    FILE *f = fopen(path, "rb");
+    if (!f)
+        return NULL;
+    fseek(f, 0, SEEK_END);
+    long n = ftell(f);
+    rewind(f);
+    char *d = malloc((size_t)n + 1);
+    const char *found = NULL;
+    if (d && fread(d, 1, (size_t)n, f) == (size_t)n) {
+        for (size_t m = 0; m < sizeof marks / sizeof marks[0] && !found; m++) {
+            /* a whole entry of a string table: NUL name NUL */
+            size_t len = strlen(marks[m].sym) + 2;
+            char key[64] = { 0 };
+            memcpy(key + 1, marks[m].sym, len - 2);
+            for (long i = 0; i + (long)len <= n; i++)
+                if (d[i] == 0 && !memcmp(d + i, key, len)) {
+                    found = marks[m].module;
+                    break;
+                }
+        }
+    }
+    free(d);
+    fclose(f);
+    return found;
 }
 
 int main(int argc, char **argv)
@@ -58,9 +91,11 @@ int main(int argc, char **argv)
     soc->cpu->trace = trace;
     soc->cpu->trace_from = trace_from;
     if (serve) {
-        const struct board *board = !strcmp(serve, "ansible") ? &board_ansible : !strcmp(serve, "teletype") ? &board_teletype : NULL;
+        if (!strcmp(serve, "auto"))
+            serve = detect_module(argv[optind]);
+        const struct board *board = !serve ? NULL : !strcmp(serve, "ansible") ? &board_ansible : !strcmp(serve, "teletype") ? &board_teletype : NULL;
         if (!board) {
-            fprintf(stderr, "unknown module %s\n", serve);
+            fprintf(stderr, "%s: %s\n", argv[optind], serve ? "unknown module" : "not a teletype or ansible firmware ELF");
             return 2;
         }
         struct emu *e = emu_new(soc, argv[optind], board);

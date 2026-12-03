@@ -2,7 +2,7 @@
 
 import { chordReports, reportHex, textReports, type Report } from "./keys.ts";
 import { Screen } from "./screen.ts";
-import { checkMs, Session, type State, type WaitOptions } from "./session.ts";
+import { checkMs, Instance, type State, type WaitOptions } from "./instance.ts";
 
 // HID reports must be held at least one HID poll period (47ms)
 export const DEFAULT_KEY_HOLD_MS = 50;
@@ -49,7 +49,7 @@ export interface TeletypeVars {
   patterns: { idx: number; len: number; wrap: number; start: number; end: number; val: number[] }[];
 }
 
-export class TeletypeSession extends Session {
+export class TeletypeInstance extends Instance {
   keyHoldMs = DEFAULT_KEY_HOLD_MS;
 
   override async state(): Promise<TeletypeState> {

@@ -94,6 +94,10 @@ void monome_dev_init(struct emu *e);
 bool monome_dev_dispatch(struct emu *e, const char *cmd, char *rest);
 void monome_dev_state_json(struct emu *e);
 
+/* Version of the stdin/stdout command protocol, shared with emu/core/emu.h and
+ * src/protocol.ts: the daemon refuses an emulator that reports another. */
+#define EMU_PROTOCOL 1
+
 extern const struct board board_ansible;
 extern const struct board board_teletype;
 

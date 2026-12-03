@@ -330,7 +330,9 @@ static void dispatch(char* line) {
     if (!rest) rest = "";
     int a = 0, b = 0;
 
-    if (!strcmp(cmd, "boot"))
+    if (!strcmp(cmd, "hello"))
+        emu_out("{\"ok\":true,\"backend\":\"native\",\"module\":\"%s\",\"protocol\":%d}\n", emu_module_name, EMU_PROTOCOL);
+    else if (!strcmp(cmd, "boot"))
         cmd_boot();
     else if (!strcmp(cmd, "advance") || !strcmp(cmd, "follow")) {
         if (!emu_booted) return emu_reply_err("not booted");

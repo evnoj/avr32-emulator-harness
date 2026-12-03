@@ -1,6 +1,11 @@
 #ifndef _EMU_H_
 #define _EMU_H_
 
+// Version of the stdin/stdout command protocol, shared with
+// avr32emu/src/emu.h and src/protocol.ts: the daemon refuses an emulator that
+// reports another ("hello").
+#define EMU_PROTOCOL 1
+
 #include <stdbool.h>
 #include <stddef.h>
 #include <stdint.h>

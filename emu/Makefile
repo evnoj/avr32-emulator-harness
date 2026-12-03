@@ -14,7 +14,8 @@ BUILD_DIR ?= $(EMU_DIR)/build/$(MODULE)
 OBJCOPY ?= objcopy
 MODULE_DIR := $(EMU_DIR)/modules/$(MODULE)
 
-GIT_VERSION ?= $(shell git -C $(REPO) describe --tags --always --dirty 2>/dev/null || echo unknown)
+# stamped into the firmware as its version string; the caller sets it
+GIT_VERSION ?= native
 
 CFLAGS := -std=gnu99 -O2 -g -fno-pie \
 	-Wall -Wno-unused-parameter -Wno-unused-variable -Wno-unused-function \

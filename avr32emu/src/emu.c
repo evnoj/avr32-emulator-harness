@@ -730,6 +730,8 @@ static void dispatch(struct emu *e, char *line)
                     t->members[i].name ? t->members[i].name : "?", t->members[i].offset, t->members[i].type->size,
                     (int)t->members[i].type->kind);
         emu_out("]}\n");
+    } else if (!strcmp(cmd, "hello")) {
+        emu_out("{\"ok\":true,\"backend\":\"avr32\",\"module\":\"%s\",\"protocol\":%d}\n", e->board->name, EMU_PROTOCOL);
     } else if (!strcmp(cmd, "probe") && sscanf(rest, "%d", &a) == 1) {
         e->soc->cpu->probes.enabled = a != 0;
         e->soc->cpu->probes.stack_min = 0xffffffffu;

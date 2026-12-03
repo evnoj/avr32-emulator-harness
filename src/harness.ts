@@ -1,19 +1,20 @@
-import { existsSync } from "node:fs";
-import { join, resolve } from "node:path";
-import { AnsibleSession, type AnsibleOptions } from "./ansible.ts";
-import { BACKENDS, DEFAULT_BACKEND, type Backend, type BuildResult, type ModuleName, type SessionCreateParams, type SessionInfo } from "./protocol.ts";
+import { existsSync, readdirSync, readFileSync } from "node:fs";
+import { join } from "node:path";
+import { AnsibleInstance, type AnsibleOptions } from "./ansible.ts";
+import { Instance, Rack } from "./instance.ts";
+import {
+  ARTIFACT_EXT,
+  BACKENDS,
+  DEFAULT_BACKEND,
+  type Backend,
+  type InstanceCreateParams,
+  type InstanceInfo,
+  type ModuleName,
+  type RackInfo,
+} from "./protocol.ts";
 import type { RpcClient } from "./rpc.ts";
-import { Session } from "./session.ts";
-import { TeletypeSession, teletypeSetup, type TeletypeOptions } from "./teletype.ts";
-import { AVR32_DIR, connectDaemon, EMU_DIR, gitRoot, vmStatus, vmUp, type Logger } from "./vm.ts";
-
-// Which module's firmware a worktree contains.
-export function detectModule(worktree: string): ModuleName {
-  if (existsSync(join(worktree, "src", "teletype.c")) && existsSync(join(worktree, "module", "main.c")))
-    return "teletype";
-  if (existsSync(join(worktree, "src", "ansible_grid.c"))) return "ansible";
-  throw new Error(`${worktree} doesn't look like teletype or ansible firmware; pass module explicitly`);
-}
+import { artifactsDir, connectDaemon, type Logger } from "./runtime.ts";
+import { TeletypeInstance, teletypeSetup, type TeletypeOptions } from "./teletype.ts";
 
 // the backend named by AVR32_HARNESS_BACKEND, else native
 export function defaultBackend(): Backend {
@@ -24,155 +25,166 @@ export function defaultBackend(): Backend {
 }
 
 export interface ConnectOptions {
-  // default firmware worktree (defaults to the git root of the cwd)
-  worktree?: string;
-  // default emulator backend for sessions and builds (default:
-  // AVR32_HARNESS_BACKEND, else native). avr32 runs the firmware's own AVR32
-  // build (module/teletype.elf, src/ansible.elf); build it first.
+  // directory holding the built artifacts and the harness image id (default:
+  // AVR32_HARNESS_ARTIFACTS, else build/harness). The harness never builds:
+  // see README.md, "What the harness needs".
+  artifacts?: string;
+  // which artifact module instances run by default: MODULE.native (native) or
+  // MODULE.elf (avr32). Default: AVR32_HARNESS_BACKEND, else native.
   backend?: Backend;
-  // more worktrees that sessions will use, so they're mounted up front
-  // (mounting later restarts the VM)
-  worktrees?: string[];
   log?: Logger;
 }
 
-export interface SessionOptions {
-  // firmware worktree (default: the harness's)
-  worktree?: string;
-  // default: detected from the worktree
-  module?: ModuleName;
-  // emulator backend (default: the harness's)
+export interface InstanceOptions {
+  // the built firmware to run, relative to the artifact directory (default:
+  // the module's artifact for the backend, e.g. teletype.native)
+  artifact?: string;
+  // picks the default artifact (default: the harness's backend)
   backend?: Backend;
-  // path of a raw NVRAM image (must be inside a mounted repo)
-  nvram?: string;
-  // rebuild the emulator before starting (default: only for the first session
-  // of each worktree)
-  build?: boolean;
-  // set false to create the session without booting; send "boot" yourself
+  // a unique label to address the instance by, e.g. from the CLI
+  name?: string;
+  // join this rack (a name, a Rack, or another instance's rack): shared i2c
+  // bus and clock. The newcomer boots first, then its clock is aligned with
+  // the rack's. Default: a rack of its own. To power several modules on
+  // together, use Harness.rack.
+  rack?: string | Rack | Instance;
+  // NVRAM image to boot from: a file on the host, or its bytes
+  nvram?: string | Uint8Array;
+  // set false to create the instance without booting; send "boot" yourself
   boot?: boolean;
   // raw emulator commands to run before boot
   setup?: string[];
-  // run under callgrind (much slower); end with session.finishProfile()
+  // native backend: run under callgrind (much slower); end with finishProfile()
   profile?: boolean;
-  // link into the rack of this session: shared i2c bus and clock. Linking
-  // happens after boot, with clocks aligned to the later of the two.
-  link?: Session | string;
 }
 
-const sessionClass = (module: ModuleName) => (module === "teletype" ? TeletypeSession : AnsibleSession);
+// one module of a rack started together
+export type RackMember =
+  | ({ module: "teletype" } & InstanceOptions & TeletypeOptions)
+  | ({ module: "ansible" } & InstanceOptions & AnsibleOptions);
+
+const instanceClass = (module: ModuleName) => (module === "teletype" ? TeletypeInstance : AnsibleInstance);
 
 export class Harness {
-  readonly worktree: string;
+  readonly artifacts: string;
   readonly backend: Backend;
   readonly rpc: RpcClient;
-  private log?: Logger;
-  private built = new Set<string>();
-  private mounted = new Set<string>();
 
-  private constructor(rpc: RpcClient, worktree: string, backend: Backend, log?: Logger) {
+  private constructor(rpc: RpcClient, artifacts: string, backend: Backend) {
     this.rpc = rpc;
-    this.worktree = worktree;
+    this.artifacts = artifacts;
     this.backend = backend;
-    this.log = log;
   }
 
-  // Starts the VM and daemon if needed and connects.
+  // Connects to the daemon for the artifact directory, starting its container
+  // if needed.
   static async connect(opts: ConnectOptions = {}): Promise<Harness> {
-    const worktree = await gitRoot(resolve(opts.worktree ?? process.cwd()));
-    const others = await Promise.all((opts.worktrees ?? []).map((w) => gitRoot(resolve(w))));
-    const rpc = await connectDaemon(opts.log, [worktree, ...others]);
-    const h = new Harness(rpc, worktree, opts.backend ?? defaultBackend(), opts.log);
-    for (const w of [worktree, ...others]) h.mounted.add(w);
-    return h;
+    const artifacts = artifactsDir(opts.artifacts);
+    const rpc = await connectDaemon(artifacts, opts.log);
+    return new Harness(rpc, artifacts, opts.backend ?? defaultBackend());
   }
 
-  private async resolveWorktree(path?: string): Promise<string> {
-    const worktree = path ? await gitRoot(resolve(path)) : this.worktree;
-    if (!this.mounted.has(worktree)) {
-      const { mounts } = await vmStatus();
-      if (!mounts.some((m) => worktree === m || worktree.startsWith(m + "/"))) {
-        // restarts the VM, which ends existing sessions
-        await vmUp(this.log, [worktree]);
-      }
-      this.mounted.add(worktree);
-    }
-    return worktree;
+  // the conventional artifact for a module on a backend, e.g. teletype.elf
+  artifactFor(module: ModuleName, backend: Backend = this.backend): string {
+    return `${module}.${ARTIFACT_EXT[backend]}`;
   }
 
-  async build({
-    worktree,
-    module,
-    backend,
-    clean = false,
-  }: { worktree?: string; module?: ModuleName; backend?: Backend; clean?: boolean } = {}): Promise<BuildResult> {
-    const w = await this.resolveWorktree(worktree);
-    const m = module ?? detectModule(w);
-    const b = backend ?? this.backend;
-    const r = await this.rpc.call<BuildResult>("build", {
-      worktree: w,
-      module: m,
-      backend: b,
-      emuDir: EMU_DIR,
-      avr32Dir: AVR32_DIR,
-      clean,
-    });
-    this.built.add(`${w}\0${m}\0${b}`);
-    return r;
+  // artifacts present in the directory (MODULE.native, MODULE.elf)
+  listArtifacts(): string[] {
+    return readdirSync(this.artifacts)
+      .filter((f) => /\.(native|elf)$/.test(f))
+      .sort();
   }
 
-  private async create(opts: SessionOptions, setup: string[], preset?: string): Promise<Session> {
-    const worktree = await this.resolveWorktree(opts.worktree);
-    const module = opts.module ?? detectModule(worktree);
-    const backend = opts.backend ?? this.backend;
-    const key = `${worktree}\0${module}\0${backend}`;
-    const build = opts.build ?? !this.built.has(key);
-    const params: SessionCreateParams = {
-      worktree,
-      module,
-      backend,
-      emuDir: EMU_DIR,
-      avr32Dir: AVR32_DIR,
-      setup: [...setup, ...(opts.setup ?? [])],
-      nvram: opts.nvram ? resolve(opts.nvram) : undefined,
-      preset,
-      build,
-      boot: opts.boot,
-      profile: opts.profile,
-      link: typeof opts.link === "string" ? opts.link : opts.link?.id,
-    };
-    const info = await this.rpc.call<SessionInfo>("session.create", params);
-    if (build && !opts.profile) this.built.add(key);
-    return new (sessionClass(module))(this.rpc, info);
-  }
-
-  // A session for whichever module the worktree contains.
-  async session(opts: SessionOptions & TeletypeOptions & AnsibleOptions = {}): Promise<Session> {
-    const worktree = await this.resolveWorktree(opts.worktree);
-    const module = opts.module ?? detectModule(worktree);
-    if (module === "teletype") return this.teletype({ ...opts, worktree });
-    return this.ansible({ ...opts, worktree });
-  }
-
-  async teletype(opts: SessionOptions & TeletypeOptions = {}): Promise<TeletypeSession> {
-    return (await this.create({ ...opts, module: "teletype" }, teletypeSetup(opts))) as TeletypeSession;
-  }
-
-  async ansible(opts: SessionOptions & AnsibleOptions = {}): Promise<AnsibleSession> {
+  private params(
+    module: ModuleName | undefined,
+    opts: InstanceOptions & TeletypeOptions & AnsibleOptions,
+  ): InstanceCreateParams {
+    const artifact = opts.artifact ?? (module ? this.artifactFor(module, opts.backend) : undefined);
+    if (!artifact) throw new Error("pass an artifact (or use teletype() / ansible())");
+    if (!existsSync(join(this.artifacts, artifact)))
+      throw new Error(`${artifact} not found in ${this.artifacts}; build it first (found: ${this.listArtifacts().join(", ") || "nothing"})`);
     // the firmware's preset reader fails on compact JSON (it parses with small
     // fixed buffers), but handles indented JSON like the files it writes
     const preset = typeof opts.preset === "object" ? JSON.stringify(opts.preset, null, 2) : opts.preset;
-    return (await this.create({ ...opts, module: "ansible" }, [], preset)) as AnsibleSession;
+    const nvram =
+      opts.nvram === undefined
+        ? undefined
+        : Buffer.from(typeof opts.nvram === "string" ? readFileSync(opts.nvram) : opts.nvram).toString("base64");
+    const rack = opts.rack === undefined ? undefined : typeof opts.rack === "string" ? opts.rack : opts.rack instanceof Rack ? opts.rack.id : opts.rack.rack;
+    return {
+      artifact,
+      name: opts.name,
+      rack,
+      setup: [...teletypeSetup(opts), ...(opts.setup ?? [])],
+      nvram,
+      preset,
+      boot: opts.boot,
+      profile: opts.profile,
+    };
   }
 
-  async sessions(): Promise<SessionInfo[]> {
-    return this.rpc.call<SessionInfo[]>("session.list");
+  private wrap(info: InstanceInfo, expected?: ModuleName): Instance {
+    if (expected && info.module !== expected) {
+      void this.rpc.call("instance.close", { id: info.id }).catch(() => {});
+      throw new Error(`${info.artifact} is ${info.module} firmware, not ${expected}`);
+    }
+    return new (instanceClass(info.module))(this.rpc, info);
   }
 
-  // Attaches to an existing session (e.g. one started from the CLI).
-  async attach(id: string): Promise<Session> {
-    const info = (await this.sessions()).find((s) => s.id === id);
-    if (!info) throw new Error(`no such session: ${id}`);
-    return new (sessionClass(info.module))(this.rpc, info);
+  // An instance of whatever module the artifact holds.
+  async instance(opts: InstanceOptions & TeletypeOptions & AnsibleOptions & { artifact: string }): Promise<Instance> {
+    return this.wrap(await this.rpc.call<InstanceInfo>("instance.create", this.params(undefined, opts)));
+  }
+
+  async teletype(opts: InstanceOptions & TeletypeOptions = {}): Promise<TeletypeInstance> {
+    const info = await this.rpc.call<InstanceInfo>("instance.create", this.params("teletype", opts));
+    return this.wrap(info, "teletype") as TeletypeInstance;
+  }
+
+  async ansible(opts: InstanceOptions & AnsibleOptions = {}): Promise<AnsibleInstance> {
+    const info = await this.rpc.call<InstanceInfo>("instance.create", this.params("ansible", opts));
+    return this.wrap(info, "ansible") as AnsibleInstance;
+  }
+
+  // Starts several modules together as one rack, like powering on a case:
+  // every module boots before the i2c bus connects them. rack.instances holds
+  // them in the order given.
+  async rack(members: RackMember[], { name }: { name?: string } = {}): Promise<Rack> {
+    const res = await this.rpc.call<{ rack: RackInfo; instances: InstanceInfo[] }>("rack.create", {
+      name,
+      instances: members.map(({ module, ...opts }) => this.params(module, opts)),
+    });
+    const instances = res.instances.map((info, i) => this.wrap(info, members[i].module));
+    return new Rack(this.rpc, res.rack, instances);
+  }
+
+  async instances(): Promise<InstanceInfo[]> {
+    return this.rpc.call<InstanceInfo[]>("instance.list");
+  }
+
+  async racks(): Promise<RackInfo[]> {
+    return this.rpc.call<RackInfo[]>("rack.list");
+  }
+
+  // Attaches to a running instance by id or name (e.g. one the CLI started).
+  async attach(ref: string): Promise<Instance> {
+    const info = (await this.instances()).find((i) => i.id === ref || i.name === ref);
+    if (!info) throw new Error(`no such instance: ${ref}`);
+    return this.wrap(info);
+  }
+
+  // Attaches to a running rack by id or name.
+  async attachRack(ref: string): Promise<Rack> {
+    const info = (await this.racks()).find((r) => r.id === ref || r.name === ref);
+    if (!info) throw new Error(`no such rack: ${ref}`);
+    const all = await this.instances();
+    return new Rack(this.rpc, info, all.filter((i) => i.rack === info.id).map((i) => this.wrap(i)));
+  }
+
+  // Closes every instance in this artifact directory's daemon.
+  async closeAll(): Promise<void> {
+    await this.rpc.call("instance.closeAll");
   }
 
   close(): void {
