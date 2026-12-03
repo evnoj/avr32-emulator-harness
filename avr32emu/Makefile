@@ -1,6 +1,9 @@
 CC ?= cc
 CFLAGS ?= -std=c11 -D_POSIX_C_SOURCE=200809L -O2 -g -Wall -Wextra -Wno-unused-parameter -Wno-override-init
 BUILD ?= build
+# for isa-build: the docker-compatible CLI and the AVR32 toolchain image
+CONTAINER_TOOL ?= docker
+FIRMWARE_IMAGE ?= docker.io/dewb/monome-build
 
 CORE_SRC := src/decode.c src/disasm.c src/bus.c src/cpu.c src/elf.c src/soc.c src/emu.c src/board_ansible.c src/board_teletype.c src/devices.c src/monome_dev.c src/dwarf.c src/rackbus.c
 CORE_OBJ := $(CORE_SRC:%.c=$(BUILD)/%.o)
@@ -36,7 +39,7 @@ tests/isa/arith_gen.c: tests/isa/gen_arith.py
 
 # Builds the ISA tests with avr32-gcc inside the toolchain container.
 isa-build: tests/isa/arith_gen.c
-	limactl shell monome-build-fw nerdctl run --rm -v $(CURDIR)/tests/isa:/target dewb/monome-build "make -s"
+	$(CONTAINER_TOOL) run --rm -v $(CURDIR)/tests/isa:/target $(FIRMWARE_IMAGE) "make -s"
 
 check-isa: $(BUILD)/avr32emu
 	@for t in $(ISA_ELFS); do echo "== $$t"; $(BUILD)/avr32emu -c 400000000 $$t 2>/dev/null || exit 1; done

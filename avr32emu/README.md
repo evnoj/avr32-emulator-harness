@@ -2,8 +2,8 @@
 
 An instruction-level emulator of the AT32UC3B0512 that runs the real
 `teletype.elf` and `ansible.elf` produced by the AVR32 toolchain. It is the
-harness's second backend (`--backend avr32`), next to the native mock in
-`../emu/`. Same stdin/stdout line protocol, same rack bus on fd 3, so the
+harness's second backend, next to the native mock in `../emu/`: an instance
+started from a `MODULE.elf` artifact runs here. Same stdin/stdout line protocol, same rack bus on fd 3, so the
 daemon, CLI and library drive either one.
 
 What it models: the AVR32A core (every opcode in the binutils tables, flag and
@@ -19,8 +19,10 @@ interrupt ticks at the rate it programs (1001.6 Hz, see below).
 
 ```
 make                      # build/avr32emu, build/lsscheck
-make BUILD=/some/dir      # the daemon builds it this way inside the VM
 ```
+
+The harness image compiles `src/*.c` into one binary (`../Containerfile`); it
+doesn't depend on the firmware, so that happens once.
 
 Plain C11, no dependencies. Builds on macOS and Linux. The decoder table
 `src/opc_table.h` is generated from `docs/binutils/avr32-opc.{c,h}` by
@@ -31,6 +33,7 @@ Plain C11, no dependencies. Builds on macOS and Linux. The decoder table
 ```
 build/avr32emu -s teletype path/to/teletype.elf   # harness protocol on stdin/stdout
 build/avr32emu -s ansible  path/to/ansible.elf
+build/avr32emu -s auto     path/to/firmware.elf   # module from the ELF's symbols
 ```
 
 The ELF must be the firmware's own build (`module/teletype.elf`,
@@ -42,7 +45,7 @@ prints (USART) go to stderr.
 ## Protocol
 
 The core and module commands of `../emu/README.md` are implemented with the
-same replies (`boot`, `advance`, `follow`, `state`, `log`, `adc`, `ii_*`,
+same replies (`hello`, `boot`, `advance`, `follow`, `state`, `log`, `adc`, `ii_*`,
 `nvram_*`, `bus`, `quit`; teletype `keys`, `tr_in`, `button`, `screen`,
 `screen_text`, `vars`, `scene_load`, `scene_select`, `scene_dump`, `info`;
 ansible `tr_in`, `button`, `patch`, `preset_load`, `preset_dump`, `info`;
@@ -64,6 +67,9 @@ grid and arc `grid_connect`, `arc_connect`, `monome_disconnect`, `grid_key`,
   the firmware's own `flash_prepare`). `preset_load` comes after `boot`, as in
   the native mock, and the daemon then saves nvram and boots a new emulator
   from it.
+- `tests/diff/diffrun.py` and `DISCREPANCIES.md` describe runs made with both
+  emulators side by side in the harness's former lima VM; the method works
+  anywhere both binaries exist, e.g. inside the harness container.
 
 Environment variables for debugging: `EMU_OLED_DEBUG`, `EMU_TWI_DEBUG`,
 `EMU_MONOME_DEBUG`, `EMU_SCENE_DEBUG`.
@@ -81,11 +87,11 @@ Environment variables for debugging: `EMU_OLED_DEBUG`, `EMU_TWI_DEBUG`,
   `src/monome_dev.c`, `src/rackbus.c`: boards, SPI devices, grid/arc, rack bus.
 - `src/elf.c`, `src/dwarf.c`: loader, symbols, DWARF 2 types.
 - `tests/isa/`: AVR32 self-tests built with the firmware toolchain
-  (`make isa-build` runs the `dewb/monome-build` container in the
-  `monome-build-fw` VM; `make check-isa` runs them). `make check-decode`
+  (`make isa-build` runs the `dewb/monome-build` toolchain container with
+  `$CONTAINER_TOOL`; `make check-isa` runs them). `make check-decode`
   diffs the decoder against the firmware listings.
-- `tests/diff/diffrun.py`: differential runs against the native mock (both
-  binaries in the harness VM); findings in `DISCREPANCIES.md`.
+- `tests/diff/diffrun.py`: differential runs against the native mock (run it where both
+  binaries exist); findings in `DISCREPANCIES.md`.
 - `tests/bugs/hunt.py`: the teletype bug hunt; findings in `BUGS.md`.
 - `docs/`: text extractions of the Atmel manuals (doc32000 architecture,
   doc32002 UC technical reference, doc32059 UC3B datasheet), the UC3B register
