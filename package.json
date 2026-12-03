@@ -1,5 +1,5 @@
 {
-  "name": "monome-avr32-test-harness",
+  "name": "avr32-emulator-harness",
   "version": "0.1.0",
   "description": "Emulator based end-to-end test harness for libavr32 monome module firmware (teletype, ansible)",
   "license": "GPL-2.0",

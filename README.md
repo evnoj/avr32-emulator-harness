@@ -1,4 +1,4 @@
-# monome-avr32-test-harness
+# avr32-emulator-harness
 
 > **Credit:** this test harness builds on [monome-rack](https://github.com/Dewb/monome-rack) by [Dewb](https://github.com/Dewb)
 
