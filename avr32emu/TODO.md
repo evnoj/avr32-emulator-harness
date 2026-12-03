@@ -2,11 +2,10 @@
 
 ## Done
 
-- Harness integration: `backend: "native" | "avr32"` on builds and sessions,
-  `--backend` / `AVR32_HARNESS_BACKEND`, `avr32-harness firmware` to build the
-  ELF. The teletype e2e suite gives identical results on both backends (35
-  pass, 2 pre-existing teletype failures, 1 todo), native in 8 s, avr32 in
-  2 min.
+- Harness integration: an instance started from a `MODULE.elf` artifact runs on
+  this emulator, in the harness container. The teletype and ansible e2e suites
+  give the same results on both backends (teletype 35 pass with 2 pre-existing
+  failures, ansible 17 of 17, including the i2c rack tests).
 
 ## Firmware (teletype), latent, no symptom today
 
@@ -22,10 +21,10 @@
 
 ## Emulator
 
-- Ansible: run its e2e tests on this backend. They live on ansible-ev's
-  `test-harness` branch (`tests/e2e/`), which isn't merged into `main-ev` yet,
-  and that branch's harness submodule predates the backend switch. The preset
-  commands it needs are implemented and round-trip through flash.
+- Run as a host process: the emulator needs no Linux, and is about a quarter
+  faster outside a VM on macOS. Today it only runs in the harness container.
+- The i2c realism mode described in `../PLAN.md` (byte timing, clock stretching,
+  arbitration) for racks whose members are all on this backend.
 - MIDI and USB disk are not emulated.
 - Calibrate the TC tick (RC vs RC+1, 1001.6 Hz vs 1 kHz) against hardware with
   a metro test.
