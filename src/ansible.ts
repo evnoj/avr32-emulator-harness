@@ -1,7 +1,7 @@
 // ansible: grid (kria, mp, es), arc (levels, cycles), midi and teletype
 // follower apps; 2 trigger inputs, 2 keys, a mode button; presets as JSON.
 
-import { checkMs, Session, type State } from "./session.ts";
+import { checkMs, Instance, type State } from "./instance.ts";
 
 export type AnsibleMode =
   | "kria"
@@ -31,7 +31,7 @@ export const KEY_SCAN_MS = 50;
 // the front button counts as held after 8 key scans
 export const FRONT_LONG_MS = 8 * KEY_SCAN_MS;
 
-export class AnsibleSession extends Session {
+export class AnsibleInstance extends Instance {
   override async state(): Promise<AnsibleState> {
     const base = await super.state();
     const r = base.raw;

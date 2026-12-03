@@ -1,0 +1,19 @@
+arc_random_0                 135 steps   10.6s  {'timing': 2, 'value': 4}
+arc_random_1                 142 steps   10.9s  {'timing': 2, 'value': 2}
+arc_random_2                 140 steps    9.2s  {'timing': 2, 'value': 9}
+arc_random_3                 139 steps    9.1s  {'timing': 1, 'value': 7}
+mp_random_0                  163 steps   10.6s  {'timing': 1, 'value': 1}
+mp_random_1                  171 steps   10.0s  {'timing': 1, 'value': 1}
+mp_random_2                  168 steps   10.0s  {'timing': 2, 'value': 8}
+es_random_0                  160 steps   11.5s  {'timing': 1}
+es_random_1                  165 steps   12.9s  {'timing': 1, 'value': 1}
+es_random_2                  157 steps   12.2s  {'timing': 1, 'value': 2}
+kria_ext_clock_jitter        180 steps   12.8s  {'timing': 1}
+ii_kria_cmds                  72 steps    7.9s  {'timing': 18, 'value': 29}
+ii_mp_cmds                    76 steps    7.6s  {'timing': 16, 'value': 29}
+ii_es_cmds                    80 steps    7.6s  {'timing': 16, 'value': 29}
+tt_ii_all_setters_getters     54 steps    5.9s  {'timing': 1, 'value': 16}
+boot_with_key_held             7 steps    3.4s  clean
+boot_front_held                7 steps    4.3s  clean
+boot_patched                  14 steps    5.7s  clean
+scenarios: 18 discrepancies: {'timing': 66, 'value': 138}

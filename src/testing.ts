@@ -1,42 +1,34 @@
 // Helpers for node:test end-to-end tests.
 
 import { after, before } from "node:test";
-import type { AnsibleOptions, AnsibleSession } from "./ansible.ts";
-import { Harness, type SessionOptions } from "./harness.ts";
-import type { Session } from "./session.ts";
-import type { TeletypeOptions, TeletypeSession } from "./teletype.ts";
+import type { AnsibleInstance, AnsibleOptions } from "./ansible.ts";
+import { Harness, type ConnectOptions, type InstanceOptions, type RackMember } from "./harness.ts";
+import type { Instance, Rack } from "./instance.ts";
+import type { TeletypeInstance, TeletypeOptions } from "./teletype.ts";
 
-export interface UseHarnessOptions {
-  // default firmware worktree (default: AVR32_WORKTREE, set by
-  // `avr32-harness test`, else the git root of the cwd)
-  worktree?: string;
-  // other worktrees sessions will use (e.g. for racks), mounted up front
-  worktrees?: (string | undefined)[];
-}
-
-// Connects once per test file (or describe block) and closes its sessions
-// afterwards.
-export function useHarness(opts: UseHarnessOptions = {}) {
+// Connects once per test file (or describe block) and closes the instances it
+// started afterwards. The artifact directory and backend come from the
+// options, else from AVR32_HARNESS_ARTIFACTS and AVR32_HARNESS_BACKEND, else
+// build/harness and native.
+export function useHarness(opts: ConnectOptions = {}) {
   let h: Harness | undefined;
-  const sessions: Session[] = [];
+  const started: (Instance | Rack)[] = [];
   before(async () => {
-    h = await Harness.connect({
-      worktree: opts.worktree ?? process.env.AVR32_WORKTREE,
-      worktrees: opts.worktrees?.filter((w): w is string => Boolean(w)),
-    });
+    h = await Harness.connect(opts);
   });
   after(async () => {
-    await Promise.all(sessions.map((s) => s.close()));
+    await Promise.all(started.map((s) => s.close()));
     h?.close();
   });
-  const track = <T extends Session>(s: T): T => {
-    sessions.push(s);
+  const track = <T extends Instance | Rack>(s: T): T => {
+    started.push(s);
     return s;
   };
   return {
     harness: () => h!,
-    session: async (o?: SessionOptions & TeletypeOptions & AnsibleOptions) => track(await h!.session(o)),
-    teletype: async (o?: SessionOptions & TeletypeOptions): Promise<TeletypeSession> => track(await h!.teletype(o)),
-    ansible: async (o?: SessionOptions & AnsibleOptions): Promise<AnsibleSession> => track(await h!.ansible(o)),
+    teletype: async (o?: InstanceOptions & TeletypeOptions): Promise<TeletypeInstance> => track(await h!.teletype(o)),
+    ansible: async (o?: InstanceOptions & AnsibleOptions): Promise<AnsibleInstance> => track(await h!.ansible(o)),
+    // several modules powered on together, sharing an i2c bus and a clock
+    rack: async (members: RackMember[], o?: { name?: string }): Promise<Rack> => track(await h!.rack(members, o)),
   };
 }

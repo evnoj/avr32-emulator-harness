@@ -1,0 +1,6 @@
+@F 0 0 0 0|@SPEED 1000|@STEP|@STEP -> ok | msgs None | a=1
+@F 0 0 0 0|@WRAP 1|@STEP -> ok | msgs None | a=1
+@F 0 0 0 0|@BOUNCE 1|@STEP -> fault: event queue full: event type 4 dropped at event_post+0x0 (x110); hang: main loop made no progress in 300 ms (last at check_events+0xa); dead_keys: sentinel 'Z 777' not executed (z=0) | msgs None | a=1
+@F 3 0 3 0|@BOUNCE 1|@STEP|@STEP|@STEP -> fault: event queue full: event type 4 dropped at event_post+0x0 (x1080); hang: main loop made no progress in 300 ms (last at check_events+0xa); dead_keys: sentinel 'Z 777' not executed (z=0) | msgs None | a=1
+@F 0 0 0 0|@STEP -> ok | msgs None | a=1
+@F 5 5 5 5|@BOUNCE 1|@STEP -> fault: event queue full: event type 4 dropped at event_post+0x0 (x110); hang: main loop made no progress in 300 ms (last at check_events+0xa); dead_keys: sentinel 'Z 777' not executed (z=0) | msgs None | a=1

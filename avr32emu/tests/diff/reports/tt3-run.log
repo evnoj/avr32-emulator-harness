@@ -1,0 +1,9 @@
+ttgrid_leds_ops               41 steps   38.5s  clean
+ttgrid_keys                   53 steps   26.8s  clean
+ttgrid_script_triggers        24 steps    7.2s  {'screen': 1, 'timing': 1}
+ttgrid_visualizer_keys        31 steps   10.6s  clean
+ttgrid_random_0              148 steps   37.2s  {'value': 3}
+ttgrid_random_1              136 steps   30.8s  {'value': 3}
+ttgrid_random_2              130 steps   23.4s  {'value': 3}
+ttgrid_random_3              130 steps   21.3s  {'value': 2}
+scenarios: 8 discrepancies: {'screen': 1, 'timing': 1, 'value': 11}

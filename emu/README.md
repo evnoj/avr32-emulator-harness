@@ -7,11 +7,20 @@ from [monome-rack](https://github.com/Dewb/monome-rack)'s `firmware/mock_hardwar
 
 ## Building
 
-Linux only (GNU ld `--wrap`, `objcopy`). The daemon builds it inside the VM:
+Linux only (GNU ld `--wrap`, `objcopy`). It is built in the harness image, by
+`make harness-native` in a firmware repo (see `../harness.mk`), which runs:
 
 ```
-make -C emu MODULE=ansible REPO=/path/to/worktree BUILD_DIR=/path/to/build
+build-native MODULE        # in the container: sources at /src, output at /out
 ```
+
+and that is this makefile:
+
+```
+make -C emu MODULE=ansible REPO=/path/to/firmware BUILD_DIR=/path/to/build GIT_VERSION=...
+```
+
+The makefile never calls git and never writes into `REPO`.
 
 Layout:
 
@@ -57,6 +66,9 @@ has `"ok"`; failures add `"error"`. Binary and text payloads are hex.
 
 Core commands, for any module:
 
+- `hello` returns `backend`, `module` and `protocol` (`EMU_PROTOCOL` in
+  `core/emu.h`). The daemon sends it first and refuses a binary built for
+  another protocol version.
 - `boot` runs `main()` until it first waits for an event.
 - `advance MS`: run MS ticks. In a rack, other members follow.
 - `follow MS`: advance without driving the rack (used by the daemon).

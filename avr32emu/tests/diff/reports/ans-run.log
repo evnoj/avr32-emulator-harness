@@ -1,0 +1,26 @@
+ans_boot                       5 steps    4.4s  clean
+ans_grid_connect_kria         11 steps    3.6s  {'timing': 1}
+ans_kria_play                 23 steps    5.2s  {'timing': 1}
+ans_kria_pages                91 steps    4.3s  {'timing': 1}
+ans_kria_bottom_row          107 steps    5.8s  {'timing': 1}
+ans_app_switch_keys           35 steps    4.2s  {'timing': 1, 'value': 2}
+ans_front_long_tt             22 steps    3.4s  {'timing': 1, 'value': 1}
+ans_arc_levels                35 steps    4.4s  {'timing': 4}
+ans_arc_cycles                25 steps    4.1s  {'timing': 3}
+ans_tr_in_clock               53 steps    5.2s  {'timing': 3, 'value': 2}
+ans_tr_in2_reset              19 steps    3.9s  {'timing': 1}
+ans_ii_follower_tt            28 steps    4.3s  {'timing': 1, 'value': 9}
+ans_ii_follower_kria          15 steps    2.6s  {'timing': 3, 'value': 2}
+ans_disconnect_reconnect      26 steps    4.4s  {'timing': 1}
+ans_grid_8x8_16x16            21 steps    4.4s  clean
+ans_mp                        28 steps    4.7s  {'timing': 1}
+ans_es                        33 steps    4.9s  {'timing': 1}
+ans_random_grid_0            158 steps    7.2s  {'timing': 1, 'value': 3}
+ans_random_grid_1            164 steps    7.0s  {'timing': 1, 'value': 1}
+ans_random_grid_2            161 steps    5.8s  {'timing': 1}
+ans_random_grid_3            161 steps    8.3s  {'timing': 1}
+ans_random_grid_4            161 steps    6.8s  {'timing': 1}
+ans_random_grid_5            146 steps    7.1s  {'timing': 1, 'value': 1}
+ans_random_grid_6            149 steps    6.8s  {'timing': 1, 'value': 1}
+ans_random_grid_7            149 steps    7.5s  {'timing': 1, 'value': 2}
+scenarios: 25 discrepancies: {'timing': 32, 'value': 24}

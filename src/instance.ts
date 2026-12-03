@@ -1,8 +1,8 @@
-// High level control of one emulated module. Module specific sessions
-// (teletype.ts, ansible.ts) extend this.
+// High level control of one emulated module (an instance) and of the rack it
+// lives in. Module specific instances (teletype.ts, ansible.ts) extend Instance.
 
-import { resolve } from "node:path";
-import type { EmuResponse, ModuleName, ProfileReport, SessionInfo } from "./protocol.ts";
+import { writeFileSync } from "node:fs";
+import type { EmuResponse, InstanceInfo, ModuleName, ProfileReport, RackInfo } from "./protocol.ts";
 import type { RpcClient } from "./rpc.ts";
 import { encodePng } from "./screen.ts";
 
@@ -50,13 +50,47 @@ export function checkMs(ms: number) {
 // every 50ms
 const GRID_POLL_MS = 20;
 
-export class Session {
-  readonly info: SessionInfo;
+// A rack: instances sharing an i2c bus and a clock. Every instance is in one;
+// an instance started alone is a rack of one.
+export class Rack {
+  readonly info: RackInfo;
+  private rpc: RpcClient;
+  // the members this client started together (see Harness.rack)
+  readonly instances: Instance[];
+
+  constructor(rpc: RpcClient, info: RackInfo, instances: Instance[] = []) {
+    this.rpc = rpc;
+    this.info = info;
+    this.instances = instances;
+  }
+
+  get id(): string {
+    return this.info.id;
+  }
+
+  get name(): string | undefined {
+    return this.info.name;
+  }
+
+  // Advances virtual time for every module in the rack.
+  async advance(ms: number): Promise<void> {
+    checkMs(ms);
+    if (ms > 0) await this.rpc.call("rack.advance", { rack: this.id, ms });
+  }
+
+  // Closes every instance in the rack.
+  async close(): Promise<void> {
+    await this.rpc.call("rack.close", { rack: this.id }).catch(() => {});
+  }
+}
+
+export class Instance {
+  readonly info: InstanceInfo;
   protected rpc: RpcClient;
   readonly grid: Grid;
   readonly arc: Arc;
 
-  constructor(rpc: RpcClient, info: SessionInfo) {
+  constructor(rpc: RpcClient, info: InstanceInfo) {
     this.rpc = rpc;
     this.info = info;
     this.grid = new Grid(this);
@@ -67,13 +101,22 @@ export class Session {
     return this.info.id;
   }
 
+  get name(): string | undefined {
+    return this.info.name;
+  }
+
+  // id of the rack this instance is in
+  get rack(): string {
+    return this.info.rack;
+  }
+
   get module(): ModuleName {
     return this.info.module;
   }
 
   // Runs raw emulator commands (see emu/README.md) and returns their responses.
   async execRaw(...commands: string[]): Promise<EmuResponse[]> {
-    const { results } = await this.rpc.call<{ results: EmuResponse[] }>("session.exec", {
+    const { results } = await this.rpc.call<{ results: EmuResponse[] }>("instance.exec", {
       id: this.id,
       commands,
     });
@@ -88,7 +131,8 @@ export class Session {
     return results;
   }
 
-  // Advances virtual time. In a rack, linked modules advance too.
+  // Advances virtual time. Time belongs to the rack, so the other modules in
+  // this instance's rack advance too.
   async advance(ms: number): Promise<void> {
     checkMs(ms);
     if (ms > 0) await this.exec(`advance ${Math.round(ms)}`);
@@ -204,19 +248,24 @@ export class Session {
     }
   }
 
-  // Writes the raw NVRAM image. The path is resolved on the host and must be
-  // inside a repo mounted in the VM to be visible from both sides.
-  async nvramSave(path: string): Promise<void> {
-    await this.exec(`nvram_save ${resolve(path)}`);
+  // The raw NVRAM image (the firmware's flash storage).
+  async nvram(): Promise<Uint8Array> {
+    const { data } = await this.rpc.call<{ data: string }>("instance.nvram", { id: this.id });
+    return Buffer.from(data, "base64");
   }
 
-  // Ends a session started with {profile: true} and returns its instruction counts.
+  // Writes the raw NVRAM image to a file on the host.
+  async nvramSave(path: string): Promise<void> {
+    writeFileSync(path, await this.nvram());
+  }
+
+  // Ends an instance started with {profile: true} and returns its instruction counts.
   async finishProfile(): Promise<ProfileReport> {
-    return this.rpc.call<ProfileReport>("session.profile", { id: this.id });
+    return this.rpc.call<ProfileReport>("instance.profile", { id: this.id });
   }
 
   async close(): Promise<void> {
-    await this.rpc.call("session.close", { id: this.id }).catch(() => {});
+    await this.rpc.call("instance.close", { id: this.id }).catch(() => {});
   }
 }
 
@@ -266,8 +315,8 @@ export class GridLeds {
 }
 
 export class Grid {
-  private s: Session;
-  constructor(s: Session) {
+  private s: Instance;
+  constructor(s: Instance) {
     this.s = s;
   }
 
@@ -314,8 +363,8 @@ export class Grid {
 }
 
 export class Arc {
-  private s: Session;
-  constructor(s: Session) {
+  private s: Instance;
+  constructor(s: Instance) {
     this.s = s;
   }
 

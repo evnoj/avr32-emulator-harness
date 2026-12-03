@@ -1,0 +1,7 @@
+.git
+node_modules
+dist
+avr32emu/build
+avr32emu/docs
+avr32emu/tests
+emu/build

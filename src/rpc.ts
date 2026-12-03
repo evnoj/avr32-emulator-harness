@@ -40,15 +40,15 @@ export class RpcClient {
       this.pending.clear();
     };
     sock.on("error", fail);
-    sock.on("close", () => fail(new Error("connection to ttd closed")));
+    sock.on("close", () => fail(new Error("connection to the harness daemon closed")));
   }
 
-  static connect(path: string, timeoutMs = 2000): Promise<RpcClient> {
+  static connect(port: number, host = "127.0.0.1", timeoutMs = 2000): Promise<RpcClient> {
     return new Promise((resolve, reject) => {
-      const sock = connect(path);
+      const sock = connect(port, host);
       const timer = setTimeout(() => {
         sock.destroy();
-        reject(new Error(`timed out connecting to ${path}`));
+        reject(new Error(`timed out connecting to ${host}:${port}`));
       }, timeoutMs);
       sock.once("connect", () => {
         clearTimeout(timer);

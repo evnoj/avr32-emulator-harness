@@ -1,0 +1,13 @@
+kria_page_trig                59 steps    4.8s  clean
+kria_page_note                59 steps    5.0s  clean
+kria_page_oct                 59 steps    5.6s  clean
+kria_page_dur                 59 steps    4.8s  clean
+kria_tracks                   51 steps    3.9s  clean
+kria_scale_pattern            39 steps    4.9s  clean
+kria_mods_held                44 steps    3.7s  {'error': 1, 'crash': 1}
+kria_preset_mode              29 steps    3.8s  clean
+mp_pages                      48 steps    4.4s  clean
+es_patterns                   60 steps    4.9s  clean
+levels_cycles_detail          43 steps    4.6s  {'timing': 1}
+stress_kria_long              23 steps   14.5s  clean
+scenarios: 12 discrepancies: {'error': 1, 'crash': 1, 'timing': 1}

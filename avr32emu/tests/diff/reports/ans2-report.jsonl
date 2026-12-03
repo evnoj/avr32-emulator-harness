@@ -1,0 +1,22 @@
+{"scenario": "kria_page_trig", "step": 5, "category": "timing", "detail": {"field": "t", "native": 204, "avr32": 200}}
+{"scenario": "kria_page_trig", "step": 21, "category": "value", "detail": {"cmd": "grid_leds", "diff": {"levels": {"native": "2222222222222222000000000000000060000000000000002000000000000000200000000000000066646644444444442222222222222222c444084440444044", "avr32": "2222222222222222000000000000000060000000000000002000000000000000200000000000000066646644444444442222222222222222c4440c4440444044"}}}}
+{"scenario": "kria_page_trig", "step": 36, "category": "value", "detail": {"cmd": "grid_leds", "diff": {"levels": {"native": "2222222222222222000000000000000060000000000040002000000004000000200000400000000066628644444444442222222222222222c444084440444044", "avr32": "2222222222222222000000000000000060000000000040002000000004000000200000400000000066628644444444442222222222222222c4440c4440444044"}}}}
+{"scenario": "kria_page_trig", "step": 58, "category": "value", "detail": {"cmd": "grid_leds", "diff": {"levels": {"native": "2222222222222222200000000000000060000000000040002000000004000000200000400000000066626844444444402222222222222222c444084440444044", "avr32": "2222222222222222200000000000000060000000000040002000000004000000200000400000000066626844444444402222222222222222c4440c4440444044"}}}}
+{"scenario": "kria_page_note", "step": 5, "category": "timing", "detail": {"field": "t", "native": 204, "avr32": 200}}
+{"scenario": "kria_page_oct", "step": 5, "category": "timing", "detail": {"field": "t", "native": 204, "avr32": 200}}
+{"scenario": "kria_page_dur", "step": 5, "category": "timing", "detail": {"field": "t", "native": 204, "avr32": 200}}
+{"scenario": "kria_tracks", "step": 5, "category": "timing", "detail": {"field": "t", "native": 204, "avr32": 200}}
+{"scenario": "kria_scale_pattern", "step": 5, "category": "timing", "detail": {"field": "t", "native": 204, "avr32": 200}}
+{"scenario": "kria_mods_held", "step": 5, "category": "timing", "detail": {"field": "t", "native": 204, "avr32": 200}}
+{"scenario": "kria_mods_held", "step": 9, "category": "value", "detail": {"cmd": "grid_leds", "diff": {"levels": {"native": "2622220000000000262222000000000026222200000000002622220000000000000000000000000000000000000000000000000000000000c4440c4440444044", "avr32": "3733330000000000373333000000000037333300000000003733330000000000000000000000000000000000000000000000000000000000c4440c4440844044"}}}}
+{"scenario": "kria_mods_held", "step": 18, "category": "value", "detail": {"cmd": "grid_leds", "diff": {"levels": {"native": "0000000003373330000000000337333000000000033733300000000003373330000000000000000000000000000000000000000000000000c4440c4440844044", "avr32": "0033733300000000003373330000000000337333000000000033733300000000000000000000000000000000000000000000000000000000c4440c4440844044"}}}}
+{"scenario": "kria_mods_held", "step": 27, "category": "error", "detail": {"cmd": "advance 21", "native": {"ok": false, "error": "crash"}, "avr32": {"ok": true}}}
+{"scenario": "kria_mods_held", "step": 27, "category": "crash", "detail": {"cmd": "advance 21", "native": {"ok": false, "error": "crash"}, "avr32": {"ok": true}}}
+{"scenario": "kria_preset_mode", "step": 5, "category": "timing", "detail": {"field": "t", "native": 204, "avr32": 200}}
+{"scenario": "mp_pages", "step": 5, "category": "timing", "detail": {"field": "t", "native": 204, "avr32": 200}}
+{"scenario": "es_patterns", "step": 5, "category": "timing", "detail": {"field": "t", "native": 204, "avr32": 200}}
+{"scenario": "es_patterns", "step": 58, "category": "value", "detail": {"field": "log", "count": [6, 8], "first_diff_at": 6, "native": [], "avr32": [["tr", 0, 1, null, null], ["tr", 0, 0, null, null]]}}
+{"scenario": "levels_cycles_detail", "step": 5, "category": "timing", "detail": {"field": "t", "native": 204, "avr32": 200}}
+{"scenario": "levels_cycles_detail", "step": 10, "category": "timing", "detail": {"field": "t", "native": 264, "avr32": 260}}
+{"scenario": "levels_cycles_detail", "step": 41, "category": "timing", "detail": {"field": "log", "entry": ["cv", 2, 400, null, null], "native_t": 1053, "avr32_t": 1085, "entries": 70}}
+{"scenario": "stress_kria_long", "step": 5, "category": "timing", "detail": {"field": "t", "native": 204, "avr32": 200}}

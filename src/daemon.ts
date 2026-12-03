@@ -1,39 +1,52 @@
-// ttd: the harness daemon. Runs inside the VM, builds emulators for worktrees and
-// manages emulator sessions. Serves newline-delimited JSON-RPC on a unix socket
-// that lima forwards to the host.
+// The harness daemon. Runs in the harness container and manages emulated
+// modules for one artifact directory, mounted at /artifacts. It serves
+// newline-delimited JSON-RPC on a TCP port that the container publishes.
 //
-// Sessions can be linked into a rack: their emulators share an i2c bus and a
-// clock. Whichever member advances time drives the others in lockstep, one
+// An instance is one running module: one emulator process, started from a
+// built artifact. Every instance belongs to a rack, which shares an i2c bus and
+// a clock. Whichever member advances time drives the others in lockstep, one
 // millisecond at a time, and i2c transfers to another member's follower
-// address are delivered to it synchronously.
+// address are delivered to it synchronously. An instance started alone is a
+// rack of one.
+//
+// The daemon never builds anything: it is handed artifacts and runs them.
 
 import { spawn } from "node:child_process";
-import { createHash } from "node:crypto";
-import { existsSync, mkdirSync, readdirSync, rmSync, unlinkSync } from "node:fs";
+import { closeSync, existsSync, mkdtempSync, openSync, readdirSync, readFileSync, readSync, rmSync, writeFileSync } from "node:fs";
 import { createServer, type Socket } from "node:net";
-import { cpus, homedir, tmpdir } from "node:os";
-import { basename, dirname, join } from "node:path";
+import { tmpdir } from "node:os";
+import { basename, dirname, join, resolve } from "node:path";
 import { createInterface } from "node:readline";
-import { fileURLToPath } from "node:url";
 import { EmuProcess } from "./emu-process.ts";
 import {
-  GUEST_SOCKET,
+  ARTIFACTS_MOUNT,
+  AVR32EMU,
+  DAEMON_PORT,
+  EMU_PROTOCOL,
   PROTOCOL_VERSION,
-  type BuildParams,
-  type BuildResult,
+  type Backend,
   type EmuResponse,
-  type PingResult,
+  type HelloParams,
+  type HelloResult,
+  type InstanceCreateParams,
+  type InstanceExecParams,
+  type InstanceInfo,
+  type ModuleName,
   type ProfileFunction,
   type ProfileReport,
+  type RackCreateParams,
+  type RackInfo,
   type RpcRequest,
   type RpcResponse,
-  type SessionCreateParams,
-  type SessionExecParams,
-  type SessionInfo,
 } from "./protocol.ts";
 
-const IDLE_TIMEOUT_MS = Number(process.env.TTD_IDLE_TIMEOUT_MS ?? 2 * 60 * 60 * 1000);
-const BUILD_ROOT = join(homedir(), ".cache", "avr32-harness", "build");
+const TOKEN = process.env.HARNESS_TOKEN ?? "";
+// an instance nobody has used for this long is closed
+const INSTANCE_IDLE_MS = Number(process.env.HARNESS_INSTANCE_IDLE_MS ?? 2 * 60 * 60 * 1000);
+// the daemon (and with it the container) exits after this long with no
+// instances and no clients
+const EXIT_IDLE_MS = Number(process.env.HARNESS_EXIT_IDLE_MS ?? 10 * 60 * 1000);
+const SCRATCH = mkdtempSync(join(tmpdir(), "avr32-harness-"));
 
 class RpcError extends Error {
   output?: string;
@@ -43,35 +56,30 @@ class RpcError extends Error {
   }
 }
 
-interface Queue {
-  queue: Promise<unknown>;
-}
-
-interface Session extends Queue {
-  info: SessionInfo;
+interface Instance {
+  info: InstanceInfo;
   emu: EmuProcess;
+  rack: Rack;
   profileFile?: string;
   followerAddr: number;
-  rack?: Rack;
 }
 
-interface Rack extends Queue {
+interface Rack {
   id: string;
-  members: Session[];
+  name?: string;
+  members: Instance[];
+  // commands for any member are serialized on the rack
+  queue: Promise<unknown>;
+  // the i2c bus is switched on once there is someone to talk to
+  bus: boolean;
 }
 
-const sessions = new Map<string, Session>();
-const builds = new Map<string, Promise<BuildResult>>();
-let nextSessionId = 1;
+const instances = new Map<string, Instance>();
+const racks = new Map<string, Rack>();
+let nextInstanceId = 1;
 let nextRackId = 1;
-
-////////////////////////////////////////////////////////////////////////////////
-// builds
-
-function buildDirFor({ worktree, module, emuDir, profile }: BuildParams): string {
-  const key = [worktree, module, emuDir, profile ? "profile" : ""].join("\0");
-  return join(BUILD_ROOT, createHash("sha256").update(key).digest("hex").slice(0, 12));
-}
+let clients = 0;
+let lastActivity = Date.now();
 
 function run(cmd: string, args: string[]): Promise<{ code: number; output: string }> {
   return new Promise((resolve) => {
@@ -84,67 +92,31 @@ function run(cmd: string, args: string[]): Promise<{ code: number; output: strin
   });
 }
 
-async function doBuild(p: BuildParams): Promise<BuildResult> {
-  if (!existsSync(join(p.emuDir, "Makefile")))
-    throw new RpcError(`${p.emuDir}/Makefile not found (is the harness mounted in the VM?)`);
-  if (!existsSync(join(p.worktree, "libavr32", "src")))
-    throw new RpcError(`${p.worktree}/libavr32 is empty; run git submodule update --init`);
-  const buildDir = buildDirFor(p);
-  if (p.clean) rmSync(buildDir, { recursive: true, force: true });
-  const { code, output } = await run("make", [
-    "-C",
-    p.emuDir,
-    `MODULE=${p.module}`,
-    `REPO=${p.worktree}`,
-    `BUILD_DIR=${buildDir}`,
-    `-j${cpus().length}`,
-    "-s",
-    ...(p.profile ? ["GIT_VERSION=profile"] : []),
-  ]);
-  if (code !== 0) throw new RpcError(`build failed (exit ${code})`, output.slice(-20000));
-  return { binary: join(buildDir, "emu"), buildDir, output };
-}
-
-function build(p: BuildParams): Promise<BuildResult> {
-  // serialize builds of the same build dir
-  const key = buildDirFor(p);
-  const prev = builds.get(key) ?? Promise.resolve();
-  const next = prev.catch(() => {}).then(() => doBuild(p));
-  builds.set(key, next);
-  return next;
-}
-
 ////////////////////////////////////////////////////////////////////////////////
-// sessions and racks
+// artifacts
 
-function getSession(id: string): Session {
-  const s = sessions.get(id);
-  if (!s) throw new RpcError(`no such session: ${id}`);
-  return s;
+function artifactPath(artifact: string): string {
+  const path = resolve(ARTIFACTS_MOUNT, artifact);
+  if (!path.startsWith(ARTIFACTS_MOUNT + "/")) throw new RpcError(`artifact ${artifact} is outside the artifact directory`);
+  if (!existsSync(path)) throw new RpcError(`artifact ${artifact} not found in the artifact directory; build it first`);
+  return path;
 }
 
-// commands for any member of a rack are serialized on the rack
-function enqueue<T>(s: Session, fn: () => Promise<T>): Promise<T> {
-  s.info.lastUsedAt = new Date().toISOString();
-  const q: Queue = s.rack ?? s;
-  const run = q.queue.catch(() => {}).then(fn);
-  q.queue = run;
-  return run;
-}
-
-function exec(s: Session, commands: string[]): Promise<EmuResponse[]> {
-  return enqueue(s, () => s.emu.exec(commands));
-}
-
-async function execOk(emu: EmuProcess, commands: string[]): Promise<EmuResponse[]> {
-  const results = await emu.exec(commands);
-  const failed = results.findIndex((r) => !r.ok);
-  if (failed >= 0) throw new RpcError(`${commands[failed].split(" ")[0]}: ${results[failed].error}`);
-  return results;
-}
-
-function hex(text: string): string {
-  return Buffer.from(text, "utf8").toString("hex");
+// Both kinds of artifact are ELF files: the firmware's own is big-endian
+// AVR32 (e_machine 185, or the pre-assignment 0x18ad), the native backend's is
+// a Linux executable.
+function artifactBackend(path: string): Backend {
+  const head = Buffer.alloc(20);
+  const fd = openSync(path, "r");
+  try {
+    readSync(fd, head, 0, 20, 0);
+  } finally {
+    closeSync(fd);
+  }
+  if (head.readUInt32BE(0) !== 0x7f454c46) throw new RpcError(`${basename(path)} is not an ELF file`);
+  const bigEndian = head[5] === 2;
+  const machine = bigEndian ? head.readUInt16BE(18) : head.readUInt16LE(18);
+  return bigEndian && (machine === 185 || machine === 0x18ad) ? "avr32" : "native";
 }
 
 // callgrind --toggle-collect flips collection on entering and leaving a
@@ -167,107 +139,216 @@ const PROFILE_MOCKS = [
   "emu_delay_*",
 ];
 
-function spawnEmu(binary: string, profileFile?: string): EmuProcess {
-  if (!profileFile) return new EmuProcess(binary);
+function spawnEmu(path: string, backend: Backend, profileFile?: string): EmuProcess {
+  if (backend === "avr32") return new EmuProcess(AVR32EMU, ["-s", "auto", path]);
+  if (!profileFile) return new EmuProcess(path);
   return new EmuProcess("valgrind", [
     "--tool=callgrind",
     "--separate-recs=1",
     `--callgrind-out-file=${profileFile}`,
     ...PROFILE_MOCKS.map((f) => `--toggle-collect=${f}`),
-    binary,
+    path,
   ]);
+}
+
+async function execOk(emu: EmuProcess, commands: string[]): Promise<EmuResponse[]> {
+  const results = await emu.exec(commands);
+  const failed = results.findIndex((r) => !r.ok);
+  if (failed >= 0) throw new RpcError(`${commands[failed].split(" ")[0]}: ${results[failed].error}`);
+  return results;
+}
+
+// Asks a fresh emulator what it is, and refuses one built for another harness.
+async function hello(emu: EmuProcess, artifact: string): Promise<ModuleName> {
+  const [r] = await emu.exec(["hello"]);
+  if (!r.ok || r.protocol !== EMU_PROTOCOL)
+    throw new RpcError(
+      `${artifact} speaks emulator protocol ${r.ok ? r.protocol : "(none)"}, this harness ${EMU_PROTOCOL}; rebuild it with this harness`,
+    );
+  return r.module as ModuleName;
+}
+
+const hex = (text: string) => Buffer.from(text, "utf8").toString("hex");
+
+////////////////////////////////////////////////////////////////////////////////
+// instances and racks
+
+function getInstance(ref: string): Instance {
+  const i = instances.get(ref) ?? [...instances.values()].find((x) => x.info.name === ref);
+  if (!i) throw new RpcError(`no such instance: ${ref}`);
+  return i;
+}
+
+function findRack(ref: string): Rack | undefined {
+  return racks.get(ref) ?? [...racks.values()].find((r) => r.name === ref);
+}
+
+function getRack(ref: string): Rack {
+  const r = findRack(ref);
+  if (!r) throw new RpcError(`no such rack: ${ref}`);
+  return r;
+}
+
+function newRack(name?: string): Rack {
+  if (name !== undefined && (findRack(name) || /^r\d+$/.test(name))) throw new RpcError(`rack name ${name} is taken`);
+  const rack: Rack = { id: `r${nextRackId++}`, name, members: [], queue: Promise.resolve(), bus: false };
+  racks.set(rack.id, rack);
+  return rack;
+}
+
+const rackInfo = (r: Rack): RackInfo => ({ id: r.id, name: r.name, instances: r.members.map((m) => m.info.id) });
+
+function enqueue<T>(rack: Rack, fn: () => Promise<T>): Promise<T> {
+  const next = rack.queue.catch(() => {}).then(fn);
+  rack.queue = next;
+  return next;
+}
+
+function exec(i: Instance, commands: string[]): Promise<EmuResponse[]> {
+  i.info.lastUsedAt = new Date().toISOString();
+  return enqueue(i.rack, () => i.emu.exec(commands));
 }
 
 // Loads an ansible preset into flash by booting once and saving nvram, as the
 // firmware's preset loading (USB disk mode) only works on initialized flash.
-async function prepareNvram(binary: string, p: SessionCreateParams): Promise<string | undefined> {
-  if (!p.preset) return p.nvram;
-  if (p.module !== "ansible") throw new RpcError("preset is only supported for ansible");
-  const file = join(tmpdir(), `avr32-harness-${process.pid}-${nextSessionId}.nvram`);
-  const emu = new EmuProcess(binary);
+async function presetNvram(path: string, backend: Backend, p: InstanceCreateParams, nvram?: string): Promise<string> {
+  const file = join(SCRATCH, `preset-${nextInstanceId}-${Date.now()}.nvram`);
+  const emu = spawnEmu(path, backend);
   try {
-    await execOk(emu, [
-      ...(p.nvram ? [`nvram_load ${p.nvram}`] : []),
-      "boot",
-      `preset_load ${hex(p.preset)}`,
-      `nvram_save ${file}`,
-    ]);
+    if ((await hello(emu, p.artifact)) !== "ansible") throw new RpcError("preset is only supported for ansible");
+    await execOk(emu, [...(nvram ? [`nvram_load ${nvram}`] : []), "boot", `preset_load ${hex(p.preset!)}`, `nvram_save ${file}`]);
   } finally {
     emu.kill();
   }
   return file;
 }
 
-async function createSession(p: SessionCreateParams): Promise<SessionInfo> {
-  const binary =
-    p.build === false ? join(buildDirFor(p), "emu") : (await build(p)).binary;
-  if (!existsSync(binary)) throw new RpcError(`emulator not built: ${binary}`);
-  const linkTo = p.link ? getSession(p.link) : undefined;
-  const nvram = await prepareNvram(binary, p);
+// Starts an emulator for an artifact and boots it; it isn't in a rack yet.
+async function startInstance(p: InstanceCreateParams, rack: Rack): Promise<Instance> {
+  if (p.name !== undefined) {
+    if (/^i\d+$/.test(p.name) || [...instances.values()].some((x) => x.info.name === p.name))
+      throw new RpcError(`instance name ${p.name} is taken`);
+  }
+  const path = artifactPath(p.artifact);
+  const backend = artifactBackend(path);
+  if (p.profile && backend !== "native") throw new RpcError("profiling (callgrind) is only supported by the native backend");
 
-  const id = `s${nextSessionId++}`;
-  const profileFile = p.profile ? join(dirname(binary), `callgrind.${id}.${process.pid}.out`) : undefined;
-  const emu = spawnEmu(binary, profileFile);
+  const id = `i${nextInstanceId++}`;
+  const scratch: string[] = [];
+  let nvram: string | undefined;
+  if (p.nvram) {
+    nvram = join(SCRATCH, `${id}.nvram`);
+    writeFileSync(nvram, Buffer.from(p.nvram, "base64"));
+    scratch.push(nvram);
+  }
+  if (p.preset) {
+    nvram = await presetNvram(path, backend, p, nvram);
+    scratch.push(nvram);
+  }
+
+  const profileFile = p.profile ? join(SCRATCH, `callgrind.${id}.out`) : undefined;
+  const emu = spawnEmu(path, backend, profileFile);
   const now = new Date().toISOString();
-  const s: Session = {
-    info: { id, module: p.module, worktree: p.worktree, binary, pid: emu.pid, createdAt: now, lastUsedAt: now },
-    emu,
-    queue: Promise.resolve(),
-    profileFile,
-    followerAddr: -1,
-  };
-  emu.onFollowerAddr = (addr) => (s.followerAddr = addr);
-  emu.child.on("exit", () => {
-    sessions.delete(id);
-    if (s.rack) s.rack.members = s.rack.members.filter((m) => m !== s);
-    if (p.preset && nvram) rmSync(nvram, { force: true });
-  });
-
-  const commands = [...(nvram ? [`nvram_load ${nvram}`] : []), ...(p.setup ?? [])];
-  if (p.boot !== false) commands.push("boot");
   try {
+    const module = await hello(emu, p.artifact);
+    const inst: Instance = {
+      info: { id, name: p.name, module, backend, artifact: p.artifact, pid: emu.pid, rack: rack.id, createdAt: now, lastUsedAt: now },
+      emu,
+      rack,
+      profileFile,
+      followerAddr: -1,
+    };
+    emu.onFollowerAddr = (addr) => (inst.followerAddr = addr);
+    emu.child.on("exit", () => {
+      instances.delete(id);
+      leaveRack(inst);
+      for (const f of scratch) rmSync(f, { force: true });
+      lastActivity = Date.now();
+    });
+    const commands = [...(nvram ? [`nvram_load ${nvram}`] : []), ...(p.setup ?? [])];
+    if (p.boot !== false) commands.push("boot");
     await execOk(emu, commands);
-    if (linkTo) await joinRack(s, linkTo);
+    return inst;
   } catch (e) {
     emu.kill();
     throw e;
   }
-  sessions.set(id, s);
-  return s.info;
 }
 
-async function stateTime(emu: EmuProcess): Promise<number> {
+function leaveRack(i: Instance) {
+  const rack = i.rack;
+  rack.members = rack.members.filter((m) => m !== i);
+  if (!rack.members.length) racks.delete(rack.id);
+}
+
+async function time(emu: EmuProcess): Promise<number> {
   const [r] = await execOk(emu, ["state"]);
   return r.t as number;
 }
 
-// Links s into other's rack: aligns their clocks, then turns on the bus.
-async function joinRack(s: Session, other: Session) {
-  let rack = other.rack;
-  if (!rack) {
-    rack = { id: `r${nextRackId++}`, members: [other], queue: Promise.resolve() };
-    await enqueue(other, () => addToRack(rack!, other));
-  }
-  await enqueue(other, async () => {
-    const [ts, tr] = [await stateTime(s.emu), await stateTime(other.emu)];
-    if (ts < tr) await execOk(s.emu, [`follow ${tr - ts}`]);
-    else if (tr < ts) for (const m of rack!.members) await execOk(m.emu, [`follow ${ts - tr}`]);
-    await addToRack(rack!, s);
-  });
+async function busOn(i: Instance) {
+  i.emu.busHandler = (req) => serveBus(i, req);
+  await execOk(i.emu, ["bus 1"]);
 }
 
-async function addToRack(rack: Rack, s: Session) {
-  s.rack = rack;
-  s.info.rack = rack.id;
-  rack.members.push(s);
-  s.emu.busHandler = (req) => serveBus(s, req);
-  await execOk(s.emu, ["bus 1"]);
+// Adds a booted instance to its rack: aligns its clock with the members
+// already there, then connects it to the bus. Runs on the rack's queue.
+async function joinRack(i: Instance) {
+  const rack = i.rack;
+  if (rack.members.length) {
+    const [ti, tr] = [await time(i.emu), await time(rack.members[0].emu)];
+    if (ti < tr) await execOk(i.emu, [`follow ${tr - ti}`]);
+    else if (tr < ti) for (const m of rack.members) await execOk(m.emu, [`follow ${ti - tr}`]);
+    if (!rack.bus) {
+      for (const m of rack.members) await busOn(m);
+      rack.bus = true;
+    }
+    await busOn(i);
+  }
+  rack.members.push(i);
+  instances.set(i.info.id, i);
+}
+
+async function createInstance(p: InstanceCreateParams): Promise<InstanceInfo> {
+  const existing = p.rack !== undefined ? findRack(p.rack) : undefined;
+  if (existing?.members.length && p.boot === false) throw new RpcError("an instance joining a running rack must boot");
+  const rack = existing ?? newRack(p.rack);
+  try {
+    const inst = await startInstance(p, rack);
+    try {
+      await enqueue(rack, () => joinRack(inst));
+    } catch (e) {
+      inst.emu.kill();
+      throw e;
+    }
+    return inst.info;
+  } catch (e) {
+    if (!rack.members.length) racks.delete(rack.id);
+    throw e;
+  }
+}
+
+async function createRack(p: RackCreateParams): Promise<{ rack: RackInfo; instances: InstanceInfo[] }> {
+  if (!p.instances?.length) throw new RpcError("a rack needs at least one instance");
+  const rack = newRack(p.name);
+  const started: Instance[] = [];
+  try {
+    // power on everything, then connect: no member sees the bus half built
+    for (const ip of p.instances) started.push(await startInstance({ ...ip, boot: true }, rack));
+    await enqueue(rack, async () => {
+      for (const inst of started) await joinRack(inst);
+    });
+  } catch (e) {
+    for (const inst of started) inst.emu.kill();
+    racks.delete(rack.id);
+    throw e;
+  }
+  return { rack: rackInfo(rack), instances: started.map((s) => s.info) };
 }
 
 // a bus request from rack member s
-async function serveBus(s: Session, req: string): Promise<string> {
-  const rack = s.rack;
-  const others = rack ? rack.members.filter((m) => m !== s && m.emu.alive) : [];
+async function serveBus(s: Instance, req: string): Promise<string> {
+  const others = s.rack.members.filter((m) => m !== s && m.emu.alive);
   if (req === "tick") {
     for (const m of others) await execOk(m.emu, ["follow 1"]);
     return "ok";
@@ -291,9 +372,29 @@ async function serveBus(s: Session, req: string): Promise<string> {
   return "error";
 }
 
-function closeSession(s: Session) {
-  s.emu.kill();
-  sessions.delete(s.info.id);
+// Advances a rack's clock: one member drives, the bus ticks carry the rest.
+async function advanceRack(rack: Rack, ms: number) {
+  const driver = rack.members.find((m) => m.emu.alive);
+  if (!driver) throw new RpcError(`rack ${rack.id} has no running instance`);
+  for (const m of rack.members) m.info.lastUsedAt = new Date().toISOString();
+  await enqueue(rack, () => execOk(driver.emu, [`advance ${Math.round(ms)}`]));
+}
+
+async function saveNvram(i: Instance): Promise<string> {
+  const file = join(SCRATCH, `${i.info.id}.save.nvram`);
+  try {
+    const [r] = await exec(i, [`nvram_save ${file}`]);
+    if (!r.ok) throw new RpcError(`nvram_save: ${r.error}`);
+    return readFileSync(file).toString("base64");
+  } finally {
+    rmSync(file, { force: true });
+  }
+}
+
+function closeInstance(i: Instance) {
+  i.emu.kill();
+  instances.delete(i.info.id);
+  leaveRack(i);
 }
 
 ////////////////////////////////////////////////////////////////////////////////
@@ -318,34 +419,36 @@ async function annotate(file: string, inclusive: boolean): Promise<{ total: numb
   return { total, costs };
 }
 
-async function finishProfile(s: Session): Promise<ProfileReport> {
-  if (!s.profileFile) throw new RpcError(`session ${s.info.id} is not profiling`);
-  await exec(s, ["quit"]).catch(() => {});
-  await s.emu.exited;
-  sessions.delete(s.info.id);
+// build-native compiles the firmware mounted at /src, so that is where the
+// debug info says firmware code lives
+const FIRMWARE_ROOT = "/src/";
+
+async function finishProfile(i: Instance): Promise<ProfileReport> {
+  if (!i.profileFile) throw new RpcError(`instance ${i.info.id} is not profiling`);
+  await exec(i, ["quit"]).catch(() => {});
+  await i.emu.exited;
   // the emulator dumps once after boot (<file>.1); the final dump is <file>
-  const dir = dirname(s.profileFile);
+  const dir = dirname(i.profileFile);
   const parts = readdirSync(dir)
-    .filter((f) => f.startsWith(basename(s.profileFile!)))
+    .filter((f) => f.startsWith(basename(i.profileFile!)))
     .map((f) => join(dir, f));
   try {
-    const [bootPart, mainPart] = [s.profileFile + ".1", s.profileFile];
+    const [bootPart, mainPart] = [i.profileFile + ".1", i.profileFile];
     if (!parts.includes(bootPart) || !parts.includes(mainPart))
       throw new RpcError(`missing callgrind dumps; found ${parts.join(", ")}`);
     const boot = (await annotate(bootPart, false)).total;
     const [incl, self] = await Promise.all([annotate(mainPart, true), annotate(mainPart, false)]);
 
-    const root = s.info.worktree + "/";
     const functions: ProfileFunction[] = [];
     let interrupts = 0;
     for (const [key, inclusive] of incl.costs) {
-      const i = key.lastIndexOf(":");
-      const file = key.slice(0, i);
-      const name = key.slice(i + 1);
+      const c = key.lastIndexOf(":");
+      const file = key.slice(0, c);
+      const name = key.slice(c + 1);
       if (file.endsWith("/emu/core/main.c") && name === "timer_interrupt") interrupts = inclusive;
-      // firmware code only: in the worktree, but not the harness (which may be a submodule)
-      if (!file.startsWith(root) || file.includes("/emu/core/") || file.includes("/emu/modules/")) continue;
-      functions.push({ file: file.slice(root.length), name, inclusive, self: self.costs.get(key) ?? 0 });
+      // firmware code only, not the harness's mock hardware
+      if (!file.startsWith(FIRMWARE_ROOT)) continue;
+      functions.push({ file: file.slice(FIRMWARE_ROOT.length), name, inclusive, self: self.costs.get(key) ?? 0 });
     }
     functions.sort((a, b) => b.inclusive - a.inclusive);
     const events = self.total - interrupts;
@@ -360,29 +463,33 @@ async function finishProfile(s: Session): Promise<ProfileReport> {
 
 async function handle(method: string, params: any): Promise<unknown> {
   switch (method) {
-    case "ping":
-      return {
-        protocol: PROTOCOL_VERSION,
-        pid: process.pid,
-        source: dirname(fileURLToPath(import.meta.url)),
-      } satisfies PingResult;
-    case "build":
-      return build(params as BuildParams);
-    case "session.create":
-      return createSession(params as SessionCreateParams);
-    case "session.list":
-      return [...sessions.values()].map((s) => s.info);
-    case "session.exec": {
-      const { id, commands } = params as SessionExecParams;
-      return { results: await exec(getSession(id), commands) };
+    case "instance.create":
+      return createInstance(params as InstanceCreateParams);
+    case "instance.list":
+      return [...instances.values()].map((i) => i.info);
+    case "instance.exec": {
+      const { id, commands } = params as InstanceExecParams;
+      return { results: await exec(getInstance(id), commands) };
     }
-    case "session.profile":
-      return finishProfile(getSession(params.id));
-    case "session.close":
-      closeSession(getSession(params.id));
+    case "instance.nvram":
+      return { data: await saveNvram(getInstance(params.id)) };
+    case "instance.profile":
+      return finishProfile(getInstance(params.id));
+    case "instance.close":
+      closeInstance(getInstance(params.id));
       return {};
-    case "session.closeAll":
-      for (const s of [...sessions.values()]) closeSession(s);
+    case "instance.closeAll":
+      for (const i of [...instances.values()]) closeInstance(i);
+      return {};
+    case "rack.create":
+      return createRack(params as RackCreateParams);
+    case "rack.list":
+      return [...racks.values()].filter((r) => r.members.length).map(rackInfo);
+    case "rack.advance":
+      await advanceRack(getRack(params.rack), params.ms);
+      return {};
+    case "rack.close":
+      for (const i of [...getRack(params.rack).members]) closeInstance(i);
       return {};
     case "shutdown":
       setTimeout(() => shutdown(), 50);
@@ -393,6 +500,12 @@ async function handle(method: string, params: any): Promise<unknown> {
 }
 
 function serve(sock: Socket) {
+  let authed = false;
+  clients++;
+  sock.on("close", () => {
+    clients--;
+    lastActivity = Date.now();
+  });
   const lines = createInterface({ input: sock });
   lines.on("error", () => {});
   lines.on("line", async (line) => {
@@ -402,43 +515,53 @@ function serve(sock: Socket) {
     } catch {
       return;
     }
+    lastActivity = Date.now();
     let res: RpcResponse;
     try {
-      res = { id: req.id, result: await handle(req.method, req.params) };
+      if (req.method === "hello") {
+        const p = req.params as HelloParams;
+        if (!TOKEN || p?.token !== TOKEN) throw new RpcError("bad token");
+        authed = true;
+        res = { id: req.id, result: { protocol: PROTOCOL_VERSION, pid: process.pid } satisfies HelloResult };
+      } else if (!authed) {
+        throw new RpcError("say hello first");
+      } else {
+        res = { id: req.id, result: await handle(req.method, req.params) };
+      }
     } catch (e) {
       const err = e as RpcError;
       res = { id: req.id, error: { message: err.message, output: err.output } };
     }
     if (!sock.destroyed) sock.write(JSON.stringify(res) + "\n");
+    if (!authed) sock.end();
   });
   sock.on("error", () => {});
 }
 
 function shutdown() {
-  for (const s of sessions.values()) s.emu.kill();
-  try {
-    unlinkSync(GUEST_SOCKET);
-  } catch {}
+  for (const i of instances.values()) i.emu.kill();
+  rmSync(SCRATCH, { recursive: true, force: true });
   process.exit(0);
 }
 
-mkdirSync(dirname(GUEST_SOCKET), { recursive: true });
-try {
-  unlinkSync(GUEST_SOCKET);
-} catch {}
 const server = createServer(serve);
-server.listen(GUEST_SOCKET, () => console.log(`ttd ${process.pid} listening on ${GUEST_SOCKET}`));
+// all interfaces: the container runtime publishes this port to the host's loopback
+server.listen(DAEMON_PORT, "0.0.0.0", () => console.log(`avr32-harness daemon ${process.pid} listening on ${DAEMON_PORT}`));
 
 setInterval(() => {
-  const cutoff = Date.now() - IDLE_TIMEOUT_MS;
-  for (const [id, s] of sessions) {
-    const rackUsed = s.rack?.members.some((m) => Date.parse(m.info.lastUsedAt) >= cutoff);
-    if (Date.parse(s.info.lastUsedAt) < cutoff && !rackUsed) {
-      console.log(`closing idle session ${id}`);
-      closeSession(s);
+  const cutoff = Date.now() - INSTANCE_IDLE_MS;
+  for (const [id, i] of instances) {
+    const rackUsed = i.rack.members.some((m) => Date.parse(m.info.lastUsedAt) >= cutoff);
+    if (!rackUsed) {
+      console.log(`closing idle instance ${id}`);
+      closeInstance(i);
     }
   }
-}, 60_000).unref();
+  if (!instances.size && !clients && Date.now() - lastActivity > EXIT_IDLE_MS) {
+    console.log("idle; exiting");
+    shutdown();
+  }
+}, 30_000).unref();
 
 process.on("SIGTERM", shutdown);
 process.on("SIGINT", shutdown);

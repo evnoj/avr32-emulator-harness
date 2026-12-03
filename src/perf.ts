@@ -1,31 +1,22 @@
-// Deterministic instruction count profiling of firmware scenarios, optionally
-// compared against a baseline git ref or worktree.
+// Deterministic instruction count profiling of firmware scenarios on the
+// native backend, optionally compared against a baseline binary.
 
-import { execFile } from "node:child_process";
-import { existsSync, mkdirSync, statSync } from "node:fs";
-import { join } from "node:path";
-import { promisify } from "node:util";
 import type { AnsibleOptions } from "./ansible.ts";
-import { Harness, type SessionOptions } from "./harness.ts";
+import { Harness, type InstanceOptions } from "./harness.ts";
 import type { ProfileFunction, ProfileReport } from "./protocol.ts";
-import type { Session } from "./session.ts";
+import type { Logger } from "./runtime.ts";
 import type { TeletypeOptions } from "./teletype.ts";
-import { gitRoot, type Logger } from "./vm.ts";
-
-const execFileP = promisify(execFile);
-const git = async (cwd: string, ...args: string[]) => (await execFileP("git", ["-C", cwd, ...args])).stdout.trim();
 
 export interface PerfScenario {
   name?: string;
-  session?: SessionOptions & TeletypeOptions & AnsibleOptions;
-  // receives the module's session class (TeletypeSession, AnsibleSession)
-  run(s: any): Promise<void>;
+  instance?: InstanceOptions & TeletypeOptions & AnsibleOptions;
+  // receives the module's instance class (TeletypeInstance, AnsibleInstance)
+  run(i: any): Promise<void>;
 }
 
 export interface PerfRun {
-  worktree: string;
-  // set when the baseline was given as a git ref
-  ref?: string;
+  // the native binary profiled, relative to the artifact directory
+  artifact: string;
   report: ProfileReport;
 }
 
@@ -36,60 +27,37 @@ export interface PerfResult {
 }
 
 export interface PerfOptions {
-  worktree?: string;
-  // git ref or worktree path to compare against
+  // artifact directory (default: as Harness.connect)
+  artifacts?: string;
+  // the native binary to profile, relative to the artifact directory
+  artifact: string;
+  // another native binary to compare against, e.g. one built from an older
+  // commit. Building it is the caller's job.
   baseline?: string;
   log?: Logger;
 }
 
-// A worktree checked out at ref, cached under the repo's git dir.
-export async function baselineWorktree(worktree: string, ref: string, log?: Logger): Promise<string> {
-  if (existsSync(ref) && statSync(ref).isDirectory()) return gitRoot(ref);
-  const sha = await git(worktree, "rev-parse", "--verify", `${ref}^{commit}`);
-  const commonDir = await git(worktree, "rev-parse", "--path-format=absolute", "--git-common-dir");
-  const dir = join(commonDir, "avr32-harness", "baselines", sha.slice(0, 12));
-  if (!existsSync(join(dir, "libavr32", "src"))) {
-    log?.(`checking out baseline ${ref} (${sha.slice(0, 12)}) in ${dir}`);
-    mkdirSync(join(commonDir, "avr32-harness", "baselines"), { recursive: true });
-    if (!existsSync(dir)) await git(worktree, "worktree", "add", "--detach", dir, sha);
-    const ref_ = join(worktree, "libavr32");
-    const reference = existsSync(join(ref_, ".git")) ? ["--reference", ref_] : [];
-    await git(dir, "submodule", "update", "--init", ...reference, "libavr32");
-  }
-  return dir;
-}
-
-// the emulator is always built from this harness, so baselines use the same
-// mock hardware (and baselines that predate the harness work)
-async function profile(worktree: string, scenario: PerfScenario, log?: Logger) {
-  const h = await Harness.connect({ worktree, log });
+async function profile(artifact: string, scenario: PerfScenario, opts: PerfOptions): Promise<PerfRun> {
+  const h = await Harness.connect({ artifacts: opts.artifacts, log: opts.log });
   try {
-    const s = await h.session({ ...scenario.session, profile: true, build: true });
+    opts.log?.(`profiling ${scenario.name ?? "scenario"} on ${artifact}`);
+    const i = await h.instance({ ...scenario.instance, artifact, profile: true });
     try {
-      await scenario.run(s);
+      await scenario.run(i);
     } catch (e) {
-      await s.close();
+      await i.close();
       throw e;
     }
-    return await s.finishProfile();
+    return { artifact, report: await i.finishProfile() };
   } finally {
     h.close();
   }
 }
 
-export async function runPerf(scenario: PerfScenario, opts: PerfOptions = {}): Promise<PerfResult> {
-  const worktree = await gitRoot(opts.worktree ?? process.cwd());
-  const name = scenario.name ?? "scenario";
-  opts.log?.(`profiling ${name} on ${worktree}`);
-  const current: PerfRun = { worktree, report: await profile(worktree, scenario, opts.log) };
-  let baseline: PerfRun | undefined;
-  if (opts.baseline) {
-    const dir = await baselineWorktree(worktree, opts.baseline, opts.log);
-    const isRef = !existsSync(opts.baseline);
-    opts.log?.(`profiling ${name} on baseline ${dir}`);
-    baseline = { worktree: dir, ref: isRef ? opts.baseline : undefined, report: await profile(dir, scenario, opts.log) };
-  }
-  return { scenario: name, current, baseline };
+export async function runPerf(scenario: PerfScenario, opts: PerfOptions): Promise<PerfResult> {
+  const current = await profile(opts.artifact, scenario, opts);
+  const baseline = opts.baseline ? await profile(opts.baseline, scenario, opts) : undefined;
+  return { scenario: scenario.name ?? "scenario", current, baseline };
 }
 
 const num = (n: number) => n.toLocaleString("en-US");
@@ -103,7 +71,8 @@ export function formatPerf(r: PerfResult, top = 20): string {
   const base = r.baseline?.report;
   out.push(`scenario: ${r.scenario}`);
   out.push(`instructions (x86-64, deterministic; relative measure, not AVR32 cycles)`);
-  if (base) out.push(`baseline: ${r.baseline!.ref ?? r.baseline!.worktree}`);
+  out.push(`binary: ${r.current.artifact}`);
+  if (base) out.push(`baseline: ${r.baseline!.artifact}`);
   const pad = (s: string, n: number) => s.padStart(n);
   const header = base
     ? `  ${"".padEnd(12)}${pad("current", 16)}${pad("baseline", 16)}${pad("change", 10)}`

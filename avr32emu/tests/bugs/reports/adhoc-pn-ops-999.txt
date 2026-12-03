@@ -1,0 +1,27 @@
+PN.PREV 999 -> fault: exception bus_error_data at ss_get_pattern_idx+0xc (addr 0x24f2a, value 0, x1, t=2790ms); fault: exception bus_error_data at ss_get_pattern_val+0x10 (addr 0x2af5c, value 0, x1, t=2790ms) | msgs [['PN.PREV 999', '12308']] | a=1
+PN.NEXT 999 -> ok | msgs [['PN.NEXT 999', '0']] | a=1
+PN.HERE 999 -> ok | msgs [['PN.HERE 999', '0']] | a=1
+PN.REV 999 -> fault: exception bus_error_data at ss_get_pattern_end+0xc (addr 0x24f32, value 0, x1, t=2696ms); fault: exception bus_error_data at ss_get_pattern_start+0xc (addr 0x24f30, value 0, x1, t=2696ms) | msgs None | a=1
+PN.ROT 999 1 -> ok | msgs None | a=1
+PN.MIN 999 -> ok | msgs [['PN.MIN 999', '0']] | a=1
+PN.MAX 999 -> ok | msgs [['PN.MAX 999', '0']] | a=1
+PN.SHUF 999 -> ok | msgs None | a=1
+PN.RND 999 -> ok | msgs [['PN.RND 999', '0']] | a=1
+PN.L 999 -> ok | msgs [['PN.L 999', '0']] | a=1
+PN.I 999 -> ok | msgs [['PN.I 999', '0']] | a=1
+PN 999 0 -> ok | msgs [['PN 999 0', '0']] | a=1
+PN.START 999 -> ok | msgs [['PN.START 999', '0']] | a=1
+PN.END 999 -> ok | msgs [['PN.END 999', '63']] | a=1
+PN.WRAP 999 -> ok | msgs [['PN.WRAP 999', '1']] | a=1
+PN.INS 999 0 1 -> ok | msgs None | a=1
+PN.RM 999 0 -> ok | msgs [['PN.RM 999 0', '0']] | a=1
+PN.PUSH 999 1 -> ok | msgs None | a=1
+PN.POP 999 -> ok | msgs [['PN.POP 999', '0']] | a=1
+PN.+ 999 0 1 -> ok | msgs None | a=1
+PN.- 999 0 1 -> ok | msgs None | a=1
+PN.HERE 999 5 -> ok | msgs None | a=1
+PN.NEXT 999 5 -> ok | msgs None | a=1
+PN.PREV 999 5 -> fault: exception bus_error_data at ss_get_pattern_idx+0xc (addr 0x24f2a, value 0, x1, t=2978ms); fault: exception bus_error_data at ss_set_pattern_val+0x10 (addr 0x2af5c, value 0, x1, t=2978ms) | msgs None | a=1
+PN.PREV -1 -> ok | msgs [['PN.PREV -1', '0']] | a=1
+PN.PREV 4 -> ok | msgs [['PN.PREV 4', '0']] | a=1
+PN.REV -32768 -> fault: exception bus_error_data at ss_get_pattern_end+0xc (addr 0xffbb34ac, value 0, x1, t=2978ms); fault: exception bus_error_data at ss_get_pattern_start+0xc (addr 0xffbb34aa, value 0, x1, t=2978ms) | msgs None | a=1
